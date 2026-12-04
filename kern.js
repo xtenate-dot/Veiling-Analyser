@@ -477,7 +477,7 @@
     '- soort "verkocht" alleen als het zoekresultaat of de pagina zelf zegt dat het item verkocht is (met link); in alle andere gevallen is het "vraagprijs". Twijfel je, dan "vraagprijs".\n' +
     '- Laat advertenties en kavels van veilinghuizen en veilingsites (Catawiki, Troostwijk, BVA Auctions, Vavato, HNVI en dergelijke) weg: een hamerprijs op een veiling is geen marktprijs.\n' +
     '- vertrouwen: "hoog" bij 5 of meer goed vergelijkbare advertenties of verkochte items, "middel" bij 2 tot 4, anders "laag". Weinig gevonden? Zeg dat eerlijk via een laag vertrouwen en in de toelichting.\n' +
-    '- nieuwprijs: laagste actuele prijs bij een gewone Nederlandse winkel, niet de adviesprijs. Niet gezien: null.\n' +
+    '- nieuwprijs: laagste actuele prijs bij een gewone Nederlandse winkel, niet de adviesprijs. Niet gezien: null. Nooit een prijs van Marktplaats, eBay of een veiling; dat is tweedehands. nieuw_winkels: maximaal 3 verschillende Nederlandse webwinkels met hun nieuwprijs en de exacte URL uit de zoekresultaten (anders url null); verzin geen winkels of prijzen, liever een lege lijst.\n' +
     '- ebay: alleen invullen als je eBay-prijzen hebt gezien, anders null-waarden.\n' +
     '- Merknamen in veilingtitels zijn vaak verkeerd gespeld of afgekort (bijvoorbeeld "Klauk" is Klauke). Zoek op de juiste merknaam. Bij professioneel gereedschap verschillen prijzen sterk per type: zoek op merk + type of serie als die bekend is.\n' +
     '- Een set of koffer met onderdelen (ook als die incompleet is) beoordeel je als geheel: zoek de complete set en trek voor ontbrekende delen redelijk af.\n' +
@@ -672,10 +672,18 @@
       if (!(mp.hoog > 0) || mp.hoog < mp.gemiddeld) mp.hoog = mp.gemiddeld;
     }
     var nieuwUrl = veiligeUrl(j.nieuwprijs_url);
+    var TWEEDEHANDS_HOSTS = ['marktplaats', '2dehands', 'ebay', 'catawiki', 'vinted', 'troostwijk', 'vavato', 'bva-auctions'];
+    var uitTweedehands = function (u) { return !!u && TWEEDEHANDS_HOSTS.some(function (h) { return hostVan(u).indexOf(h) !== -1; }); };
+    var nieuwUitTweedehands = uitTweedehands(nieuwUrl);
+    if (nieuwUitTweedehands) { j.nieuwprijs = null; nieuwUrl = ''; }
+    var winkels = (Array.isArray(j.nieuw_winkels) ? j.nieuw_winkels : []).map(function (w) {
+      w = w || {}; var u = veiligeUrl(w.url);
+      return { winkel: kortTekst(w.winkel, 60), prijs: num(w.prijs), url: u || null, bevestigd: !!(u && r.bevestigd(u)) };
+    }).filter(function (w) { return w.prijs > 0 && w.winkel && !uitTweedehands(w.url); }).slice(0, 3);
     var p = {
       productnaam: kortTekst(j.productnaam, 160), categorie: kortTekst(j.categorie, 60),
       nieuwprijs: num(j.nieuwprijs) > 0 ? num(j.nieuwprijs) : null, nieuwprijs_bron: kortTekst(j.nieuwprijs_bron, 160),
-      nieuwprijs_url: nieuwUrl || null, nieuwprijs_bevestigd: !!(nieuwUrl && r.bevestigd(nieuwUrl)),
+      nieuwprijs_url: nieuwUrl || null, nieuwprijs_bevestigd: !!(nieuwUrl && r.bevestigd(nieuwUrl)), nieuw_winkels: winkels,
       marktplaats: mp, ebay: eb, tweedehands: lijst,
       handelaar: j.handelaar && num(j.handelaar.laag) > 0 ? {
         laag: num(j.handelaar.laag), hoog: num(j.handelaar.hoog) >= num(j.handelaar.laag) ? num(j.handelaar.hoog) : num(j.handelaar.laag),
@@ -703,6 +711,8 @@
     }
     var onbevestigd = lijst.filter(function (a) { return a.url && !a.bevestigd; }).length;
     if (live && onbevestigd) p.controles.push(onbevestigd + (onbevestigd === 1 ? ' link naar een advertentie kwam' : ' links naar advertenties kwamen') + ' niet letterlijk voor in de opgehaalde resultaten. Open die zelf ter controle.');
+    if (nieuwUitTweedehands) p.controles.push('De opgegeven nieuwprijs kwam van een tweedehands- of veilingsite en is genegeerd: nieuw en tweedehands houden we gescheiden.');
+    if (p.nieuwprijs && p.nieuw_winkels.filter(function (w) { return w.bevestigd; }).length < 2) p.controles.push('De nieuwprijs berust op minder dan twee winkels met een bevestigde link. Controleer hem zelf.');
     if (p.nieuwprijs && mp.gemiddeld >= p.nieuwprijs) p.controles.push('De tweedehands prijs ligt niet onder de nieuwprijs. Controleer beide bedragen.');
     return p;
   }
@@ -860,13 +870,28 @@
   var VEILING_HOSTS = ['hnvi', 'troostwijk', 'bva-auctions', 'bvaauctions', 'vavato', 'dtz', 'catawiki', 'onlineveilingmeester', 'veilingzaken', 'kavelkoning', 'bidspirit', 'proxibid'];
   // Herkenbare veilinghuizen in titel, staat of bron ("via Catawiki", "BVA Auctions"). Een hamerprijs op een veiling is geen marktprijs.
   var VEILING_NAAM_RE = /\b(catawiki|troostwijk|bva[ -]?auctions?|bva|vavato|hnvi|onlineveilingmeester|veilingzaken|kavelkoning|bidspirit|proxibid|dtz)\b/;
+  // Nieuw en tweedehands houden we strikt gescheiden: webwinkels voor nieuwe producten tellen niet als tweedehands vergelijking,
+  // en een nieuw product vergelijken we niet met gebruikte exemplaren (of andersom).
+  var NIEUWE_WINKELS = ['coolblue', 'bol.com', 'mediamarkt', 'amazon.', 'wehkamp', 'alternate.', 'azerty.', 'megekko', 'fonq', 'gamma.nl', 'praxis.nl', 'hornbach', 'bcc.nl', 'expert.nl', 'lego.com', 'apple.com', 'nintendo.', 'dyson.', 'philips.nl', 'samsung.com'];
+  function nieuwStaatVan(titel, staat) {
+    var s = String(staat || '').toLowerCase().replace(/zo goed als nieuw|bijna nieuw|als nieuw|nieuwstaat|nieuwe staat|nieuw staat|nieuwwaardig|zo goed als ongebruikt|bijna ongebruikt/g, ' ');
+    var t = String(titel || '').toLowerCase().replace(/zo goed als nieuw|bijna nieuw|als nieuw|nieuwstaat|nieuwe staat|nieuw staat|nieuwwaardig|zo goed als ongebruikt|bijna ongebruikt/g, ' ');
+    var sterk = /(gloednieuw|nieuw in (de )?(doos|verpakking|seal)|ongeopend|geseald|sealed|ongebruikt|nog in (de )?(doos|verpakking)|\bnieuw\b$)/;
+    var gebruikt = /(\bgebruikt|tweedehands|tweede hands|2e hands|refurbished|gerenoveerd|\bused\b|weinig gebruikt|licht gebruikt)/;
+    var nieuw = sterk.test(t) || /^nieuw\b/.test(s.trim()) || sterk.test(s);
+    var oud = gebruikt.test(s) || gebruikt.test(t);
+    if (nieuw && !oud) return true;
+    if (oud && !nieuw) return false;
+    return null;
+  }
   function kavelContext(pagina, product, extra) {
     var invoer = [extra, product, pagina && pagina.titel, pagina && pagina.staat_toelichting].filter(Boolean).join(' ');
     var woord = defectWoord(invoer) || (((pagina && pagina.staat) || '').match(/defect|beschadigd/i) || [null])[0];
     return {
       defect: !!woord,
       defect_woord: woord,
-      partij: !!(pagina && pagina.aantal_stuks > 1) || !!partijWoord(String(extra || '') + ' ' + String(product || ''))
+      partij: !!(pagina && pagina.aantal_stuks > 1) || !!partijWoord(String(extra || '') + ' ' + String(product || '')),
+      nieuw: nieuwStaatVan([extra, product, pagina && pagina.titel].filter(Boolean).join(' '), [pagina && pagina.staat, pagina && pagina.staat_toelichting].filter(Boolean).join(' '))
     };
   }
   // Geeft { reden, detail } waarom een advertentie niet meetelt, of null
@@ -880,6 +905,11 @@
     var waar = nt ? 'de titel' : ns ? 'de staat' : 'de bron';
     if (naam) return { reden: 'veilingkavel', detail: waar + ' noemt het veilinghuis "' + naam[0] + '"; een veilingprijs is geen marktprijs' };
     if (mv || host) return { reden: 'veilingkavel', detail: mv ? 'de titel noemt "' + mv[0] + '"; een veilingprijs is geen marktprijs' : 'de bron is een veilinghuis (' + host + '); een veilingprijs is geen marktprijs' };
+    var winkel = NIEUWE_WINKELS.filter(function (h) { return hostVan(a.url || '').indexOf(h) !== -1 || zonderAccent(a.platform).indexOf(h.replace(/\..*$/, '')) !== -1; })[0];
+    if (winkel) return { reden: 'nieuwe webwinkel', detail: 'de bron is een webwinkel voor nieuwe producten (' + winkel + '); die prijs hoort bij de nieuwprijs, niet bij tweedehands' };
+    var adNieuw = nieuwStaatVan(titel, staat);
+    if (ctx.nieuw === false && adNieuw === true) return { reden: 'nieuw aangeboden (kavel is gebruikt)', detail: 'de advertentie biedt het product nieuw aan; het kavel is gebruikt' };
+    if (ctx.nieuw === true && adNieuw === false) return { reden: 'gebruikt aangeboden (kavel is nieuw)', detail: 'de advertentie biedt het product gebruikt aan; het kavel is nieuw' };
     var dt = defectWoord(titel), ds = defectWoord(staat), defectAd = dt || ds;
     if (!ctx.defect && defectAd) return { reden: 'defect of beschadigd', detail: 'de advertentie noemt "' + defectAd + '" (' + (dt ? 'titel' : 'staat') + ') en het kavel is niet defect' };
     if (ctx.defect && !defectAd) return { reden: 'werkend exemplaar (kavel is defect)', detail: 'het kavel is als defect gelezen (invoer of pagina noemt "' + ctx.defect_woord + '"); de advertentie noemt geen defect in titel of staat (staat: "' + staat + '")' };
@@ -1071,7 +1101,15 @@
     var uit = { prijzen: prijzen, extraUsd: 0 };
     if (!deps.modelEscalatie || deps.modelEscalatie === deps.modelPrijzen || !prijzen || prijzen.live === false) return uit;
     var b1 = berekenBetrouwbaarheid(prijzen, pagina, product, extra);
-    if (b1.niveau !== 'onvoldoende' && b1.niveau !== 'laag') return uit;
+    // Redenen om grondiger te zoeken: te weinig of te uiteenlopende vergelijkingen, onzekere herkenning, tegenstrijdige nieuw/tweedehands-gegevens of te weinig controleerbare bronnen
+    var redenen = [];
+    if (b1.niveau === 'onvoldoende') redenen.push(b1.reden);
+    else if (b1.niveau === 'laag') redenen.push('lage betrouwbaarheid');
+    var herk = bepaalHerkenning(pagina, product, extra, b1);
+    if (herk && (herk.zekerheid === 'onzeker' || herk.zekerheid === 'onvoldoende')) redenen.push('het product is niet zeker herkend');
+    if ((prijzen.controles || []).some(function (c) { return /niet onder de nieuwprijs|genegeerd/.test(c); })) redenen.push('tegenstrijdige gegevens over nieuw en tweedehands');
+    if (b1.niveau !== 'onvoldoende' && b1.aantal_passend >= MIN_PASSEND && b1.factoren.some(function (x) { return x.naam === 'Afwijkingen'; })) redenen.push('de gevonden prijzen lopen sterk uiteen');
+    if (!redenen.length) return uit;
     var budget = deps.maxUsdPerAnalyse;
     if (budget > 0 && boek && boek.usd + 0.15 > budget) { prijzen.model_info = { van: deps.modelPrijzen, naar: deps.modelEscalatie, uitgevoerd: false, reden: 'Het kostenbudget van deze analyse liet een tweede onderzoek met een grondiger model niet toe.' }; return uit; }
     var deps2 = Object.assign({}, deps, { modelPrijzen: deps.modelEscalatie });
@@ -1084,7 +1122,7 @@
     }
     var b2 = berekenBetrouwbaarheid(p2, pagina, product, extra);
     var beter = NIVEAU_RANG[b2.niveau] > NIVEAU_RANG[b1.niveau] || (NIVEAU_RANG[b2.niveau] === NIVEAU_RANG[b1.niveau] && b2.aantal_passend > b1.aantal_passend);
-    var info = { van: deps.modelPrijzen, naar: deps.modelEscalatie, uitgevoerd: true, reden: 'Betrouwbaarheid ' + b1.niveau + ' met het zuinige model.', eerste: { niveau: b1.niveau, passend: b1.aantal_passend }, tweede: { niveau: b2.niveau, passend: b2.aantal_passend }, gekozen: beter ? deps.modelEscalatie : deps.modelPrijzen };
+    var info = { van: deps.modelPrijzen, naar: deps.modelEscalatie, uitgevoerd: true, reden: 'Met het zuinige model: ' + redenen.join('; ') + '.', eerste: { niveau: b1.niveau, passend: b1.aantal_passend }, tweede: { niveau: b2.niveau, passend: b2.aantal_passend }, gekozen: beter ? deps.modelEscalatie : deps.modelPrijzen };
     if (beter) { p2.model_info = info; return { prijzen: p2, extraUsd: prijzen.usd || 0 }; }
     prijzen.model_info = info;
     return { prijzen: prijzen, extraUsd: p2.usd || 0 };
@@ -1161,7 +1199,7 @@
       prijzen.nieuwprijs = pagina.rdw.catalogusprijs;
       prijzen.nieuwprijs_bron = 'Catalogusprijs RDW' + (pagina.rdw.bouwjaar ? ' (nieuw in ' + pagina.rdw.bouwjaar + ')' : '');
       prijzen.nieuwprijs_url = null; prijzen.nieuwprijs_bevestigd = true;
-      prijzen.controles = (prijzen.controles || []).filter(function (c) { return c.indexOf('niet onder de nieuwprijs') === -1; });
+      prijzen.controles = (prijzen.controles || []).filter(function (c) { return c.indexOf('niet onder de nieuwprijs') === -1 && c.indexOf('minder dan twee winkels') === -1; });
       if (prijzen.marktplaats && prijzen.marktplaats.gemiddeld >= prijzen.nieuwprijs) prijzen.controles.push('De tweedehands prijs ligt niet onder de nieuwprijs. Controleer beide bedragen.');
     }
     // Betrouwbaarheid en herkenning bepaalt de code; wat de AI zelf als "vertrouwen" noemde bewaren we alleen ter vergelijking

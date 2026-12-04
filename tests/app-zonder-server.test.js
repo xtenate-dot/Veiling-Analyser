@@ -176,6 +176,11 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   const k2b = await page.evaluate(() => ({ vk: kavels[0].kosten.verkoopkosten, max: kavels[0].maxBod, verw: Math.floor(bodVoorTotaal(600 * 0.7 - 105, tariefVan(kavels[0]))) }));
   check('Verzending, reparatie en 10% platformkosten: €105 verkoopkosten', k2b.vk === 105, k2b);
   check('Max bod houdt rekening met alle verkoopkosten', k2b.max === k2b.verw && k2b.max < 285, k2b);
+  const k2c = await page.evaluate(() => { const k = kavels[0], bod0 = k.huidig_bod, mx = k.maxBod, r = {};
+    k.huidig_bod = mx; herberekenKosten(k); r.opMax = k.kosten.marge / verkoopprijsVan(k);
+    k.huidig_bod = mx + 1; herberekenKosten(k); r.opMax1 = k.kosten.marge / verkoopprijsVan(k); r.vk = k.kosten.verkoopkosten;
+    k.huidig_bod = bod0; herberekenKosten(k); return r; });
+  check('Winst bij het max bod haalt de gewenste 30% na alle kosten (niets dubbel afgetrokken); €1 meer niet meer', k2c.opMax >= 0.3 - 1e-9 && k2c.opMax1 < 0.3 && k2c.vk === 105, k2c);
   await page.evaluate(() => { bewaarInst({ doelmarge: 0.30, verkoopkosten: 10, model: 'claude-sonnet-5-5' }); herberekenKosten(kavels[0]); });
 
   // ── 4. Kosten van één kavel aanpassen via de dialoog ──

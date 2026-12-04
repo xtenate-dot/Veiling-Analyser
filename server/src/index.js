@@ -884,9 +884,21 @@ async function analyse(request, env) {
   } finally {
     await env.DB.prepare('DELETE FROM pogingen WHERE email = ? AND tijd = ?').bind('lopend:' + g.id, lopendTijd).run();
   }
-  await bewaarVerbruik(env, g.id, Math.max(teller.usd, res.usd || 0), url.slice(0, 500), teller.tokens);
-  const nieuwSaldo = uitTegoed ? Math.max(0, saldo - 1) : saldo;
-  res.verbruik = { gebruikt: gebruikt + 1, limiet: p[plan].limiet, plan: plan, tegoed: nieuwSaldo, beschikbaar: beschikbaarVan(p[plan].limiet, gebruikt + 1, nieuwSaldo) };
+  // Onvoldoende betrouwbare vergelijkingsgegevens: geen advies, dus ook geen tegoed kwijt. De AI-kosten tellen wel mee voor het dagbudget.
+  // Een voltooide analyse met als advies "niet kopen" is gewoon een analyse en telt wel.
+  const onvoldoende = !!(res.prijzen && res.prijzen.betrouwbaarheid && res.prijzen.betrouwbaarheid.niveau === 'onvoldoende');
+  let nieuwSaldo, gebruiktNu;
+  if (onvoldoende) {
+    if (uitTegoed) await tegoedErbij(env, g.id, 1);
+    await bewaarVerbruik(env, 0, Math.max(teller.usd, res.usd || 0), null, teller.tokens);
+    nieuwSaldo = saldo; gebruiktNu = gebruikt;
+    (res.waarschuwingen = res.waarschuwingen || []).push('Er is geen betrouwbaar advies mogelijk. Deze analyse is niet van je tegoed afgegaan.');
+  } else {
+    await bewaarVerbruik(env, g.id, Math.max(teller.usd, res.usd || 0), url.slice(0, 500), teller.tokens);
+    nieuwSaldo = uitTegoed ? Math.max(0, saldo - 1) : saldo; gebruiktNu = gebruikt + 1;
+  }
+  res.tegoed_terug = onvoldoende;
+  res.verbruik = { gebruikt: gebruiktNu, limiet: p[plan].limiet, plan: plan, tegoed: nieuwSaldo, beschikbaar: beschikbaarVan(p[plan].limiet, gebruiktNu, nieuwSaldo) };
   // De kosten zijn een zaak van de app-eigenaar, niet van de klant
   delete res.usd;
   if (res.pagina) delete res.pagina.usd;

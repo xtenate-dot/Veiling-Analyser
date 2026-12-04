@@ -490,4 +490,29 @@ t('fase 3: link zonder URL wordt alleen hersteld bij een eenduidige titel uit de
   assert.strictEqual(lijst[0].url, 'https://www.marktplaats.nl/a/1'); assert.strictEqual(lijst[0].bevestigd, true); assert.strictEqual(lijst[0].url_hersteld, true);
   assert.strictEqual(lijst[1].url, null); assert.strictEqual(lijst[2].url, null); assert.strictEqual(lijst[2].bevestigd, false);
 });
+t('fase 3: webwinkels voor nieuwe producten tellen niet als tweedehands vergelijking', () => {
+  const ads = [ad('DeWalt DCD791 a', 150, 'vraagprijs', { url: 'https://www.coolblue.nl/product/1' , platform: 'Coolblue' }), ad('DeWalt DCD791 b', 140), ad('DeWalt DCD791 c', 145), ad('DeWalt DCD791 d', 150)];
+  const b = K.berekenBetrouwbaarheid(pr(ads), pagina, 'x', '', nu);
+  assert.strictEqual(b.aantal_passend, 3); assert.strictEqual(ads[0].afkeur, 'nieuwe webwinkel');
+});
+t('fase 3: nieuw en gebruikt worden niet vermengd, in beide richtingen', () => {
+  const gebruiktPag = Object.assign({}, pagina, { staat: 'gebruikt' });
+  const ads = [ad('DeWalt DCD791 gloednieuw in doos', 200, 'vraagprijs', { staat: 'nieuw' }), ad('DeWalt DCD791 a', 140, 'vraagprijs', { staat: 'gebruikt' }), ad('DeWalt DCD791 b', 130, 'vraagprijs', { staat: 'zo goed als nieuw' }), ad('DeWalt DCD791 met nieuwe accu', 150, 'vraagprijs', { staat: '' })];
+  K.berekenBetrouwbaarheid(pr(ads), gebruiktPag, 'x', '', nu);
+  assert.strictEqual(ads[0].afkeur, 'nieuw aangeboden (kavel is gebruikt)');
+  assert.strictEqual(ads[1].afkeur, null); assert.strictEqual(ads[2].afkeur, null); assert.strictEqual(ads[3].afkeur, null); // "zo goed als nieuw" en "nieuwe accu" blijven tweedehands
+  const nieuwPag = Object.assign({}, pagina, { staat: 'nieuw in doos' });
+  const ads2 = [ad('DeWalt DCD791 nieuw in doos', 200, 'vraagprijs', { staat: 'nieuw' }), ad('DeWalt DCD791 gebruikt', 120, 'vraagprijs', { staat: 'gebruikt' })];
+  K.berekenBetrouwbaarheid(pr(ads2), nieuwPag, 'x', '', nu);
+  assert.strictEqual(ads2[0].afkeur, null); assert.strictEqual(ads2[1].afkeur, 'gebruikt aangeboden (kavel is nieuw)');
+});
+t('fase 3: nieuwprijs van een tweedehandssite wordt genegeerd; winkels met bevestigde link worden bewaard', () => {
+  const r = { bevestigd: u => /coolblue|bol\.com/.test(u), bronnen: [], zoekvragen: [] };
+  const p1 = K.normPrijzen({ nieuwprijs: 99, nieuwprijs_url: 'https://www.marktplaats.nl/v/x', marktplaats: { gemiddeld: 50 }, tweedehands: [] }, r, true);
+  assert.strictEqual(p1.nieuwprijs, null); assert.ok(p1.controles.some(c => /genegeerd/.test(c)));
+  const p2 = K.normPrijzen({ nieuwprijs: 200, nieuwprijs_url: 'https://www.coolblue.nl/p/1', nieuw_winkels: [{ winkel: 'Coolblue', prijs: 200, url: 'https://www.coolblue.nl/p/1' }, { winkel: 'bol', prijs: 210, url: 'https://www.bol.com/p/2' }, { winkel: 'Verzonnen', prijs: 150, url: 'https://www.ebay.nl/itm/1' }], marktplaats: { gemiddeld: 100 }, tweedehands: [] }, r, true);
+  assert.strictEqual(p2.nieuw_winkels.length, 2); assert.ok(p2.nieuw_winkels.every(w => w.bevestigd)); assert.ok(!p2.controles.some(c => /minder dan twee winkels/.test(c)));
+  const p3 = K.normPrijzen({ nieuwprijs: 200, nieuwprijs_url: 'https://www.coolblue.nl/p/1', marktplaats: { gemiddeld: 100 }, tweedehands: [] }, r, true);
+  assert.ok(p3.controles.some(c => /minder dan twee winkels/.test(c)));
+});
 console.log(n + ' tests ok');

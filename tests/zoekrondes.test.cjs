@@ -192,5 +192,12 @@ let n = 0; const t = async (naam, f) => { await f(); n++; console.log('ok -', na
     assert.strictEqual(res.prijzen.model_info.gekozen, MODEL); assert.ok(/Overloaded/.test(res.prijzen.model_info.fout));
   });
 
+  await t('automatisch: ook bij tegenstrijdige gegevens over nieuw en tweedehands zoekt Sonnet opnieuw, maar verzint niets', async () => {
+    const tel = {}; const tegen = JSON.stringify(Object.assign(JSON.parse(prijsJson(GOED)), { nieuwprijs: 100 }));
+    const res = await K.analyseer({ extra: 'iPhone 13 128GB' }, metEsc(async (body) => { tel[body.model] = (tel[body.model] || 0) + 1; return antwoord(tegen, usage(1000, 500, 1), zoekBlokken(1)); }));
+    assert.strictEqual(tel[SONNET], 1); assert.ok(/nieuw en tweedehands/.test(res.prijzen.model_info.reden), res.prijzen.model_info.reden);
+    assert.strictEqual(res.prijzen.model_info.gekozen, MODEL); // niet beter: eerste blijft, geen kosten of bronnen erbij verzonnen
+    assert.strictEqual(res.usd, res.boekhouding.usd);
+  });
   console.log(n + ' tests ok');
 })().catch(e => { console.error(e); process.exit(1); });
