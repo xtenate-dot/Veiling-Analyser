@@ -963,7 +963,7 @@
     voeg('Aantal vergelijkbare producten', [0, 8, 15, 21, 26, 30][Math.min(n, 5)], 30,
       n ? n + (n === 1 ? ' advertentie' : ' advertenties') + ' gevonden die bij dit product passen.' : 'Geen enkele advertentie gevonden die bij dit product past.');
     if (!ads.length) voeg('Overeenkomst met merk, model en uitvoering', 0, 25, 'Niets om mee te vergelijken.');
-    else if (!testbaar) voeg('Overeenkomst met merk, model en uitvoering', 10, 25, 'Er is geen merk of modelnummer bekend, dus de advertenties zijn niet te toetsen.');
+    else if (!testbaar) voeg('Overeenkomst met merk, model en uitvoering', 10, 25, 'De app kon geen typenummer of uitvoering vaststellen, dus de advertenties zijn niet te toetsen.');
     else voeg('Overeenkomst met merk, model en uitvoering', 25 * passend.length / ads.length, 25,
       passend.length + ' van de ' + ads.length + ' gevonden advertenties passen bij merk, modelnummer, uitvoering en staat van dit product.' + (afgekeurdTxt ? ' Afgekeurd: ' + afgekeurdTxt + '.' : ''));
     var v = verkocht.length;
@@ -1013,9 +1013,9 @@
       if (ratioW > 3) weiger = 'De ' + n + ' passende advertenties lopen te ver uiteen in prijs (hoogste €' + Math.round(Math.max.apply(null, pp)) + ', laagste €' + Math.round(Math.min.apply(null, pp)) + '): dat wijst op verschillen in staat of uitvoering die we niet kunnen controleren.';
       else if (mp && mp.gemiddeld > 0 && ref && (mp.gemiddeld > ref * 1.5 || mp.gemiddeld < ref * 0.5)) weiger = 'De verwachte verkoopprijs (€' + Math.round(mp.gemiddeld) + ') wordt niet gedragen door de passende advertenties (mediaan €' + Math.round(ref) + ').';
       else if (bevestigd < MIN_PASSEND) weiger = 'Te weinig controleerbare bronnen: van de ' + n + ' passende advertenties hebben er maar ' + bevestigd + ' een link die echt in de zoekresultaten stond. Er zijn er minstens ' + MIN_PASSEND + ' nodig om de prijs na te kunnen kijken.';
-      else if (!testbaar && ratioW > 2.5) weiger = 'Het product is zonder merk of typenummer beschreven en de prijzen lopen sterk uiteen (hoogste €' + Math.round(Math.max.apply(null, pp)) + ', laagste €' + Math.round(Math.min.apply(null, pp)) + '). Bij zulke producten is een prijsadvies niet betrouwbaar.';
-      else if (!testbaar && bevestigd < 5) weiger = 'Het product is te algemeen beschreven (geen merk, typenummer of uitvoering) en er zijn minder dan 5 advertenties met een bevestigde link.';
-      else if (!testbaar && n < 5) weiger = 'Het product is te algemeen beschreven (geen merk, typenummer of uitvoering; alleen afmetingen of vermogen zijn niet genoeg) om advertenties te kunnen toetsen. Dan zijn minstens 5 passende advertenties nodig; er zijn er ' + n + '.';
+      else if (!testbaar && ratioW > 2.5) weiger = 'De app kon voor dit product geen typenummer of uitvoering vaststellen om advertenties streng mee te toetsen (de invoer is een productnaam, eventueel met afmetingen). Dan geldt een strengere grens voor het prijsverschil, en de gevonden prijzen lopen daar te ver voor uiteen (hoogste €' + Math.round(Math.max.apply(null, pp)) + ', laagste €' + Math.round(Math.min.apply(null, pp)) + '; toegestaan: hooguit 2,5 keer).';
+      else if (!testbaar && bevestigd < 5) weiger = 'De app kon voor dit product geen typenummer of uitvoering vaststellen om advertenties streng mee te toetsen. Dan zijn minstens 5 advertenties met een bevestigde link nodig; er zijn er ' + bevestigd + '.';
+      else if (!testbaar && n < 5) weiger = 'De app kon voor dit product geen typenummer of uitvoering vaststellen om advertenties streng mee te toetsen (afmetingen of vermogen alleen zijn niet genoeg). Dan zijn minstens 5 passende advertenties nodig; er zijn er ' + n + '.';
     }
     var begrensd = n < MIN_PASSEND || !live || !!weiger;
     if (begrensd && score > 24) { f.push({ naam: 'Begrenzing', punten: 0, max: 0, tekst: (weiger ? weiger : 'Minder dan ' + MIN_PASSEND + ' passende advertenties' + (live ? '' : ' of niet live gezocht')) + ' De score is begrensd op 24 (was ' + score + ') en er is geen advies.' }); score = 24; }

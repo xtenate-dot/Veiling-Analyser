@@ -86,8 +86,8 @@ for (const id of ids) {
     if (r.boekhouding) o.push(`Kosten: boekhouding ${usd(r.boekhouding.usd)} over ${r.boekhouding.verzoeken} verzoeken en ${r.boekhouding.zoekopdrachten} zoekopdrachten; onafhankelijke telling ${usd(r.kosten_controle_usd)}${r.boekhouding.fouten.length ? '; API-fouten: ' + r.boekhouding.fouten.map(f => (f.status || f.soort) + ' ' + f.melding).join(', ') : ''}.`);
     o.push(`\n${r.model}: ${r.vergelijkbaar.length} gevonden, ${r.betrouwbaarheid.passend} passend volgens de code, ${r.betrouwbaarheid.verkocht} verkocht.`);
     if (r.vergelijkbaar.length) {
-      o.push('\n| Titel | Staat (volgens het model) | Soort | Prijs | Platform | Datum | Link bevestigd | Past (code) | Reden en detail van afkeuring |\n|---|---|---|---|---|---|---|---|---|');
-      r.vergelijkbaar.forEach(a => o.push(`| ${String(a.titel).replace(/\|/g, '/')} | ${String(a.staat || '').replace(/\|/g, '/') || '-'} | ${a.soort} | ${eur(a.prijs)} | ${a.platform} | ${a.datum || '?'} | ${a.bevestigd ? 'ja' : 'nee'} | ${a.past === true ? 'ja' : a.past === false ? 'nee' : 'n.v.t.'} | ${a.afkeur ? a.afkeur + (a.afkeur_detail ? ': ' + String(a.afkeur_detail).replace(/\|/g, '/') : '') : ''} |`));
+      o.push('\n| Titel | Staat (volgens het model) | Soort | Prijs | Platform | Datum | Link bevestigd | Past (code) | Reden en detail van afkeuring | Link |\n|---|---|---|---|---|---|---|---|---|---|');
+      r.vergelijkbaar.forEach(a => o.push(`| ${String(a.titel).replace(/\|/g, '/')} | ${String(a.staat || '').replace(/\|/g, '/') || '-'} | ${a.soort} | ${eur(a.prijs)} | ${a.platform} | ${a.datum || '?'} | ${a.bevestigd ? 'ja' : 'nee'} | ${a.past === true ? 'ja' : a.past === false ? 'nee' : 'n.v.t.'} | ${a.afkeur ? a.afkeur + (a.afkeur_detail ? ': ' + String(a.afkeur_detail).replace(/\|/g, '/') : '') : ''} | ${a.url || '-'} |`));
     }
   }
   o.push('');

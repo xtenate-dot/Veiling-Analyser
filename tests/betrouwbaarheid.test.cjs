@@ -345,7 +345,7 @@ t('T19 Pokémon: veilingkavel + één passende advertentie = onvoldoende, reden 
 t('T19 Pokémon: een te algemeen product (niet te toetsen) heeft minstens 5 passende advertenties nodig', () => {
   const drie = [ad('Pokemon Scarlet Violet booster pack Japans', 7), ad('Pokémon booster pack Japans Scarlet Violet', 8), ad('Pokemon Japans Scarlet Violet booster pack sealed', 9)];
   const b3 = K.berekenBetrouwbaarheid(pr(drie, { marktplaats: { gemiddeld: 8 } }), null, T19, T19, nu);
-  assert.strictEqual(b3.aantal_passend, 3); assert.strictEqual(b3.niveau, 'onvoldoende'); assert.ok(/te algemeen/.test(b3.weigerreden), b3.reden);
+  assert.strictEqual(b3.aantal_passend, 3); assert.strictEqual(b3.niveau, 'onvoldoende'); assert.ok(/geen typenummer of uitvoering vaststellen/.test(b3.weigerreden), b3.reden);
   const vijf = drie.concat([ad('Pokemon booster pack Japans Scarlet Violet nieuw', 8), ad('Japans Pokemon Scarlet Violet booster pack', 9)]);
   const b5 = K.berekenBetrouwbaarheid(pr(vijf, { marktplaats: { gemiddeld: 8 } }), null, T19, T19, nu);
   assert.notStrictEqual(b5.niveau, 'onvoldoende');
@@ -454,7 +454,7 @@ t('merkloos product met alleen afmetingen is niet toetsbaar en heeft minstens 5 
   const T23 = 'Eikenhouten eettafel 180x90 cm, merk onbekend, gebruikt';
   const vier = [ad('Massief eiken eettafel 180x90 cm', 120), ad('Zo goed als nieuw eettafel 180x90 cm in goede staat', 50), ad('Houten eettafel 180x90 cm (licht eiken)', 50), ad('Eikenhouten tafel 180x90 cm, mooi in de lak', 75)];
   const b4 = K.berekenBetrouwbaarheid(pr(vier, { marktplaats: { gemiddeld: 60 } }), null, T23, T23, nu);
-  assert.strictEqual(b4.niveau, 'onvoldoende'); assert.ok(/geen merk, typenummer/.test(b4.weigerreden), b4.reden);
+  assert.strictEqual(b4.niveau, 'onvoldoende'); assert.ok(/geen typenummer of uitvoering vaststellen/.test(b4.weigerreden), b4.reden);
   const vijf = vier.concat([ad('Eiken eettafel 180x90 cm', 90)]);
   assert.notStrictEqual(K.berekenBetrouwbaarheid(pr(vijf, { marktplaats: { gemiddeld: 75 } }), null, T23, T23, nu).niveau, 'onvoldoende');
 });
@@ -476,7 +476,7 @@ t('fase 3: merkloos product met 5 bevestigde advertenties maar prijzen 3x uiteen
   const T23 = 'Eikenhouten eettafel 180x90 cm, merk onbekend, gebruikt';
   const vijf = [75, 150, 50, 50, 120].map((p, i) => ad('Eiken eettafel 180x90 cm ' + i, p));
   const b = K.berekenBetrouwbaarheid(pr(vijf, { marktplaats: { gemiddeld: 80 } }), null, T23, T23, nu);
-  assert.strictEqual(b.niveau, 'onvoldoende'); assert.ok(/zonder merk of typenummer/.test(b.weigerreden), b.reden);
+  assert.strictEqual(b.niveau, 'onvoldoende'); assert.ok(/geen typenummer of uitvoering vaststellen/.test(b.weigerreden), b.reden);
 });
 t('fase 3: merkloos product met 5 advertenties maar slechts 4 bevestigd: geen advies', () => {
   const T23 = 'Eikenhouten eettafel 180x90 cm, merk onbekend, gebruikt';
@@ -516,3 +516,4 @@ t('fase 3: nieuwprijs van een tweedehandssite wordt genegeerd; winkels met beves
   assert.ok(p3.controles.some(c => /minder dan twee winkels/.test(c)));
 });
 console.log(n + ' tests ok');
+
