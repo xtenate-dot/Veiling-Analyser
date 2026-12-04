@@ -71,7 +71,7 @@ function voorbeeld(nl) {
   <p class="titel">Bosch accuboormachine 18V</p>
   <p class="sub">${nl ? 'Huidig bod €40 · verwachte verkoop €80 · 17% opgeld' : 'Current bid €40 · expected resale €80 · 17% premium'}</p>
   <div class="regel"><span>${nl ? 'Marktplaats, gebruikt' : 'Marktplaats, used'}</span><b>€75 – €85</b></div>
-  <div class="regel"><span>${nl ? 'eBay, verkocht' : 'eBay, sold'}</span><b>€78</b></div>
+  <div class="regel"><span>${nl ? 'Marktplaats, vraagprijs' : 'Marketplace, asking price'}</span><b>€78</b></div>
   <div class="regel"><span>${nl ? 'Nieuwprijs' : 'New price'}</span><b>€129</b></div>
   <div class="kaartje"><span>${nl ? 'Bied maximaal' : 'Bid at most'}</span><b>€45</b><span>${nl ? 'voor 20% marge · quitte bij €56' : 'for a 20% margin · break-even at €56'}</span></div>
 </div>`;
@@ -113,7 +113,7 @@ const HOME_NL = pagina({
   <h2>Zo werkt het</h2>
   <div class="rij">
     <div class="kaart kaart-grijs"><span class="stap-nr">1</span><h3>Plak de link</h3><p>Van elke veilingsite. Op je telefoon deel je een kavel direct naar de app. Foto's toevoegen kan ook.</p></div>
-    <div class="kaart kaart-grijs"><span class="stap-nr">2</span><h3>De app zoekt de prijzen</h3><p>Echte advertenties en verkochte items van vandaag, en de nieuwprijs. Met links, zodat je alles zelf kunt nakijken.</p></div>
+    <div class="kaart kaart-grijs"><span class="stap-nr">2</span><h3>De app zoekt de prijzen</h3><p>Echte advertenties en de nieuwprijs. Met links, zodat je alles zelf kunt nakijken. Te weinig vergelijkbaar aanbod? Dan geeft de app geen advies.</p></div>
     <div class="kaart kaart-grijs"><span class="stap-nr">3</span><h3>Bied tot het kaartje</h3><p>Het hoogste bod waarbij je na opgeld, btw en verkoopkosten nog je marge haalt.</p></div>
   </div>
 </div></section>
@@ -152,7 +152,7 @@ const HOME_NL = pagina({
 <section class="sectie"><div class="wrap">
   <h2>Eerlijke prijzen, geen gokwerk</h2>
   <div class="rij">
-    <div><h3>Echte advertenties</h3><p>De prijzen komen uit advertenties en verkochte items van vandaag, met een link naar elke bron.</p></div>
+    <div><h3>Echte advertenties</h3><p>De prijzen komen uit echte advertenties, met een link naar elke bron. Een verkochte prijs telt alleen mee als die bevestigd is.</p></div>
     <div><h3>Zegt het als het niet zeker is</h3><p>Weinig aanbod of twijfel over het product? Dan staat dat erbij, in plaats van een mooi maar verzonnen getal.</p></div>
     <div><h3>Jij houdt de regie</h3><p>Pas prijzen, kosten en je marge zelf aan. Het maximale bod rekent direct mee.</p></div>
   </div>
@@ -164,7 +164,7 @@ const HOME_NL = pagina({
 <section class="sectie"><div class="wrap smal">
   <h2>Veelgestelde vragen</h2>
   <details class="vraag"><summary>Werkt het met elke veilingsite?</summary><p>Met de meeste: de app leest de openbare kavelpagina. Voor bekende veilinghuizen staat in de <a href="/veilinggids/">veilinggids</a> wat je bovenop je bod betaalt. Links van Marktplaats en 2dehands zelf kun je niet laten analyseren: dat zijn geen veilingen.</p></details>
-  <details class="vraag"><summary>Hoe kloppen de prijzen?</summary><p>Het zijn echte vraagprijzen en verkochte items, met links. De verwachte verkoopprijs is een berekening op basis daarvan, geen garantie. Vind je dat er iets niet klopt, dan meld je dat met één tik bij de analyse. <a href="/hoe-we-rekenen">Zo rekent de app precies.</a></p></details>
+  <details class="vraag"><summary>Hoe kloppen de prijzen?</summary><p>Het zijn echte vraagprijzen, met links; een verkochte prijs telt alleen mee als die bevestigd is. Zijn er te weinig vergelijkbare advertenties, dan geeft de app geen advies. De verwachte verkoopprijs is een berekening op basis daarvan, geen garantie. Vind je dat er iets niet klopt, dan meld je dat met één tik bij de analyse. <a href="/hoe-we-rekenen">Zo rekent de app precies.</a></p></details>
   <details class="vraag"><summary>Haalt een handelaar niet meer dan een particulier?</summary><p>Vaak wel. De app rekent met wat een particulier krijgt bij verkoop aan een particulier. Haal jij meer of minder, pas de verkoopprijs dan zelf aan. <a href="/hoe-we-rekenen">Lees hoe de app rekent.</a></p></details>
   <details class="vraag"><summary>Gaan mijn gratis analyses verloren?</summary><p>Nee. De 10 analyses bij je account en losse bundels blijven staan tot je ze gebruikt.</p></details>
   <details class="vraag"><summary>Kan ik opzeggen?</summary><p>Altijd, per maand. Je abonnement loopt door tot het einde van de betaalde maand.</p></details>
@@ -212,7 +212,7 @@ function prijzenInhoud(nl) {
     knop: nl ? 'Kies ' + x.nl : 'Choose ' + x.en
   })).join('');
   const functies = nl
-    ? ['Echte vraagprijzen en verkochte items, met links', 'Opgeld, btw en kavelkosten van de kavelpagina', 'Maximaal bod voor de marge die jij kiest', 'Foto\'s laten bekijken bij een analyse', 'Auto\'s: gegevens uit het kentekenregister (RDW)', 'Meerdere links tegelijk analyseren', 'Kavels per veiling, meldingen en agenda voor sluittijden', 'Je kavels op al je apparaten', 'Winst per verkocht kavel bijhouden en exporteren']
+    ? ['Echte vraagprijzen, met links om na te kijken', 'Opgeld, btw en kavelkosten van de kavelpagina', 'Maximaal bod voor de marge die jij kiest', 'Foto\'s laten bekijken bij een analyse', 'Auto\'s: gegevens uit het kentekenregister (RDW)', 'Meerdere links tegelijk analyseren', 'Kavels per veiling, meldingen en agenda voor sluittijden', 'Je kavels op al je apparaten', 'Winst per verkocht kavel bijhouden en exporteren']
     : ['Real asking prices and sold items, with links', 'Buyer\'s premium, VAT and lot fees from the lot page', 'Maximum bid for the margin you choose', 'Photo check during an analysis', 'Cars: data from the Dutch vehicle register (RDW)', 'Analyse several links at once', 'Lots grouped per auction, closing alerts and calendar', 'Your lots on all your devices', 'Track and export profit per sold lot'];
   return `<section class="held"><div class="wrap smal" style="text-align:center">
   <h1>${nl ? 'Betaal voor wat je gebruikt' : 'Pay for what you use'}</h1>
@@ -491,7 +491,7 @@ const REKENEN = pagina({
   <p>Weet je uit ervaring dat jij meer of minder haalt? Pas de verwachte verkoopprijs bij het kavel dan zelf aan. Het maximale bod rekent direct mee.</p>
 
   <h2>6. Een hulpmiddel, geen garantie</h2>
-  <p>De prijzen komen van advertenties en verkochte items van anderen. Die kunnen onvolledig of verouderd zijn of over een net iets ander product gaan. Bij weinig vergelijkbaar aanbod zegt de app dat erbij. Jij beslist of en hoeveel je biedt. Zie ook artikel 3 van de <a href="/voorwaarden">voorwaarden</a>.</p>
+  <p>De prijzen komen van advertenties van anderen en, als die bevestigd zijn, van verkochte items. Die kunnen onvolledig of verouderd zijn of over een net iets ander product gaan. Bij te weinig vergelijkbaar aanbod (minder dan drie passende advertenties met een controleerbare link) geeft de app geen advies. Jij beslist of en hoeveel je biedt. Zie ook artikel 3 van de <a href="/voorwaarden">voorwaarden</a>.</p>
 </div></section>`
 });
 

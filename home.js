@@ -28,7 +28,7 @@ function zoWerktHet() {
   var h = '';
     h += '<section class="home-stappen"><h2>Zo werkt het</h2><ol>' +
       '<li><b>Plak de link</b><span>Van elke veilingsite. Op je telefoon kun je hem ook delen naar de app.</span></li>' +
-      '<li><b>De app zoekt de prijzen</b><span>Echte advertenties en verkochte items van vandaag, en de nieuwprijs, met links erbij.</span></li>' +
+      '<li><b>De app zoekt de prijzen</b><span>Echte advertenties en de nieuwprijs, met links erbij. Te weinig vergelijkbaar aanbod? Dan zegt de app dat eerlijk.</span></li>' +
       '<li><b>Bied tot het kaartje</b><span>Het maximale bod waarbij je na opgeld, btw en verkoopkosten je marge haalt.</span></li></ol></section>';
   return h;
 }
@@ -65,7 +65,7 @@ function renderHome() {
 
   if (ingelogdNodig) {
     h += '<div class="home-grid"><div class="card home-snel"><h2>Begin gratis</h2><p class="help" style="margin:0 0 16px">Maak een account. ' + esc(welkomTekst()) + '</p>' +
-      '<ul class="voordelen"><li>' + ic('check') + 'Echte prijzen van vandaag, met links naar de advertenties</li><li>' + ic('check') + 'Opgeld, vaste kosten en btw van de veiling doorgerekend</li><li>' + ic('check') + 'Je kavels op telefoon en computer</li></ul>' +
+      '<ul class="voordelen"><li>' + ic('check') + 'Echte advertenties, met links om na te kijken</li><li>' + ic('check') + 'Opgeld, vaste kosten en btw van de veiling doorgerekend</li><li>' + ic('check') + 'Je kavels op telefoon en computer</li></ul>' +
       '<div class="btns" id="welkom-knoppen"><button class="btn btn-primary btn-lg" onclick="vraagInloggen(\'registreren\')">Account maken</button><button class="btn btn-secondary btn-lg" onclick="vraagInloggen(\'inloggen\')">Inloggen</button></div></div>' +
       voorbeeldKaartje() + '</div>' + zoWerktHet();
     box.innerHTML = h + installKaart() + juridischeLinks();

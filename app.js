@@ -1254,7 +1254,7 @@ function adviesRedenen(d) {
     ((d.prijzen && d.prijzen.controles) || []).forEach(function(c) { r.push(['warn', c]); });
   }
   if (!d.controle) {
-    if (d.prijzen && d.prijzen.live) r.push(['ok', 'De prijzen komen van echte advertenties en verkochte items, opgezocht op ' + new Date(d.prijzen.opgehaald_op).toLocaleDateString('nl-NL') + '. De links staan hieronder bij Prijzen.']);
+    if (d.prijzen && d.prijzen.live) r.push(['ok', 'De prijzen komen van echte advertenties (en alleen bevestigde verkochte items), opgezocht op ' + new Date(d.prijzen.opgehaald_op).toLocaleDateString('nl-NL') + '. De links staan hieronder bij Prijzen.']);
     else r.push(['info', 'Prijzen zijn een schatting van het AI-model en niet live opgehaald. Controleer vergelijkbare advertenties voordat je biedt.']);
   }
   return r;
@@ -1646,7 +1646,7 @@ function toonAnalyseResultaat(d, behoudScroll) {
     h += '<li class="' + r[0] + '"><span class="wi">' + ic(icn) + '</span><span>' + esc(r[1]) + '</span></li>';
   });
   h += '</ul><div class="note">' + ic('info') + '<span>' + (d.prijzen && d.prijzen.live
-    ? 'Het advies rekent met echte advertenties en verkochte items ' + prijsDatumTxt(d.prijzen) + '. Wat je kavel uiteindelijk opbrengt, hangt nog af van de staat en het moment van verkoop.'
+    ? 'Het advies rekent met echte advertenties ' + prijsDatumTxt(d.prijzen) + '. Wat je kavel uiteindelijk opbrengt, hangt nog af van de staat en het moment van verkoop.'
     : 'Het advies rekent met een schatting, omdat live zoeken niet lukte. Controleer de prijs zelf voordat je biedt.') + '</span></div></div>';
 
   // Marktprijzen
