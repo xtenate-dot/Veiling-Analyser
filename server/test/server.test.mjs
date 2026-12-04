@@ -154,13 +154,13 @@ check('Analyse → 200', r.status === 200, r.data && r.data.fout);
 check('Server las de pagina zelf (geen web_fetch-zoektocht nodig)', r.data.pagina.direct_gelezen === true && anthropicBodies[0].messages[0].content.includes('Apple iPhone 13 128GB blauw'));
 check('Paginatekst: scripts en menu weggelaten, voorwaarden-link meegegeven', !anthropicBodies[0].messages[0].content.includes('var x=1') && anthropicBodies[0].messages[0].content.includes('https://www.testveiling.nl/voorwaarden/veiling-123'));
 check('Stap 1 met Haiku, hooguit 1 extra pagina', anthropicBodies[0].model === 'claude-haiku-5-5' && anthropicBodies[0].tools.length === 1 && anthropicBodies[0].tools[0].max_uses === 1);
-check('Stap 2 met Haiku, hooguit 3 pagina\'s en 1 zoekopdracht', anthropicBodies[1].model === 'claude-haiku-5-5' && JSON.stringify(anthropicBodies[1].tools.map(t => t.max_uses)) === '[3,1]');
+check('Stap 2 met Sonnet (prijzen zoeken), hooguit 3 pagina\'s en 1 zoekopdracht', anthropicBodies[1].model === 'claude-sonnet-5-5' && JSON.stringify(anthropicBodies[1].tools.map(t => t.max_uses)) === '[3,1]');
 check('Server-sleutel gebruikt, niet zichtbaar voor klant', aanroepen.find(a => a.url.includes('anthropic')).opt.headers['x-api-key'] === 'sk-ant-server' && JSON.stringify(r.data).indexOf('sk-ant') === -1);
 check('Kosten niet naar de klant', r.data.usd === undefined && r.data.prijzen.usd === undefined && r.data.pagina.usd === undefined);
 check('Verbruik: 1 uit tegoed, nog 1 over', r.data.verbruik.gebruikt === 1 && r.data.verbruik.tegoed === 1 && r.data.verbruik.beschikbaar === 1, r.data.verbruik);
 const kosten1 = env.DB._db.prepare('SELECT usd FROM verbruik').get().usd;
-// Haiku: 8000×0,10 + 400×0,50 + 40000×0,10 + 900×0,50 per miljoen + 1 zoekopdracht = $0,015450
-check('Kosten per analyse: $0,01545 (onder 2 cent)', Math.abs(kosten1 - 0.01545) < 1e-9, kosten1);
+// Pagina met Haiku: 8000×0,10 + 400×0,50; prijzen met Sonnet: 40000×2 + 900×10 per miljoen; + 1 zoekopdracht = $0,100
+check('Kosten per analyse: $0,100 (pagina Haiku, prijzen Sonnet, 1 zoekopdracht)', Math.abs(kosten1 - 0.1) < 1e-9, kosten1);
 check('Sluitingstijd als ISO', r.data.pagina.sluit_iso === '2026-10-30T19:00:00.000Z', r.data.pagina.sluit_iso);
 
 const n = anthropicBodies.length;

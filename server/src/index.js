@@ -863,9 +863,10 @@ async function analyse(request, env) {
       // Open data van de RDW: gratis, zonder sleutel. Hooguit 6 seconden, anders zonder RDW verder
       rdw: (k) => K.rdwOpzoeken(k, (u, o) => fetch(u, Object.assign({}, o, { signal: AbortSignal.timeout(6000) }))),
       modelPagina: env.MODEL_PAGINA || 'claude-haiku-5-5',
-      modelPrijzen: env.MODEL_PRIJZEN || 'claude-haiku-5-5',
-      // Bij een onzeker resultaat zoekt dit grondiger model opnieuw ('uit' zet dat uit)
-      modelEscalatie: env.MODEL_ESCALATIE === 'uit' ? null : (env.MODEL_ESCALATIE || 'claude-sonnet-5-5'),
+      // Sonnet zoekt de prijzen (Haiku kon in de test geen advertenties met echte link leveren); Haiku leest alleen de kavelpagina
+      modelPrijzen: env.MODEL_PRIJZEN || 'claude-sonnet-5-5',
+      // Optioneel: bij een onzeker resultaat zoekt dit model opnieuw (standaard uit)
+      modelEscalatie: env.MODEL_ESCALATIE && env.MODEL_ESCALATIE !== 'uit' ? env.MODEL_ESCALATIE : null,
       maxZoek: env.ZOEKOPDRACHTEN != null ? Number(env.ZOEKOPDRACHTEN) : 1,
       cacheLees: async (sl) => {
         const r = await env.DB.prepare('SELECT data FROM prijscache WHERE sleutel = ? AND tijd > ?').bind(sl, Date.now() - CACHE_DAGEN * 864e5).first();

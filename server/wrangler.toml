@@ -53,11 +53,12 @@ DAGBUDGET_PER_KLANT_USD = "1"
 MAX_PER_UUR = "60"
 # Hierheen gaan meldingen bij veel mislukte analyses of een (bijna) vol dagbudget
 EIGENAAR_EMAIL = "xtenate@gmail.com"
-# AI-modellen (Haiku is ruim 20x goedkoper dan Sonnet)
+# AI-modellen (Haiku leest de kavelpagina; Sonnet is ruim 20x duurder dan Haiku maar nodig voor advertenties met echte links)
 MODEL_PAGINA = "claude-haiku-5-5"
-MODEL_PRIJZEN = "claude-haiku-5-5"
-# Bij een onzeker resultaat zoekt dit grondiger model opnieuw; "uit" schakelt dat uit
-MODEL_ESCALATIE = "claude-sonnet-5-5"
+# Sonnet zoekt de prijzen: Haiku kon in de test (30 producten) geen advertenties met een echte link leveren
+MODEL_PRIJZEN = "claude-sonnet-5-5"
+# Optioneel een tweede model bij een onzeker resultaat; "uit" of leeg = niet gebruiken
+MODEL_ESCALATIE = "uit"
 # Zoekopdrachten per analyse ($0,01 per stuk). 1 = beter bij weinig aanbod, 0 = altijd goedkoper
 ZOEKOPDRACHTEN = "1"
 # Openbare sitekey van Cloudflare Turnstile (botcontrole bij aanmelden); leeg = uit

@@ -66,8 +66,10 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
 
   await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await page.goto(APP);
-  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('hnvi_apikey', 'sk-ant-test'); });
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('hnvi_apikey', 'sk-ant-test'); localStorage.setItem('va_instellingen', JSON.stringify({ doelmarge: 0.2, verkoopkosten: 0, model: 'claude-haiku-5-5' })); });
   await page.reload();
+
+  check('Standaard zoekt Sonnet de prijzen (Haiku leest alleen de kavelpagina)', await page.evaluate(() => INST_STD.model === 'claude-sonnet-5-5' && MODEL_PAGINA === 'claude-haiku-5-5'));
 
   // ── 1. Rekenfuncties ──
   const r = await page.evaluate(() => {
@@ -112,7 +114,7 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   check('Drie API-verzoeken (pagina + prijzen met pause_turn)', verzoeken.length === 3, verzoeken.length);
   const vervolg = verzoeken[2];
   check('pause_turn: assistent-inhoud ongewijzigd teruggestuurd', vervolg.messages.length === 2 && vervolg.messages[1].role === 'assistant' && vervolg.messages[1].content.length === 2 && vervolg.messages[1].content[1].content[0].encrypted_content === 'x');
-  check('Standaard overal Claude Haiku 5.5 (zuinig)', verzoeken.every(b => b.model === 'claude-haiku-5-5'), verzoeken.map(b => b.model));
+  check('Gekozen model Haiku wordt voor alles gebruikt', verzoeken.every(b => b.model === 'claude-haiku-5-5'), verzoeken.map(b => b.model));
   check('Limieten zonder server: pagina 2×10k + 1 zoek, prijzen 3×6k + 1 zoek', JSON.stringify(verzoeken[0].tools.map(t => [t.max_uses, t.max_content_tokens || 0])) === '[[2,10000],[1,0]]' && JSON.stringify(verzoeken[1].tools.map(t => [t.max_uses, t.max_content_tokens || 0])) === '[[3,6000],[1,0]]');
   check('Kosten: $0,00225 + $0,0131 + $0,0625 (>100k = hoog tarief) = $0,07785', Math.abs(k.api_usd - 0.07785) < 1e-12, k.api_usd);
   check('Tools: web_fetch_20250910 + web_search_20250305', verzoeken[0].tools.map(t => t.type).join() === 'web_fetch_20250910,web_search_20250305');

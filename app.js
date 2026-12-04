@@ -403,14 +403,13 @@ function slaKavelsOp() {
 
 // ── Instellingen voor de berekening ──
 var MODELLEN = [
-  { id: 'auto', label: 'Automatisch: Haiku, bij twijfel ook Sonnet (aanbevolen)' },
-  { id: 'claude-haiku-5-5', label: 'Zuinig: Claude Haiku 5.5 (standaard)' },
-  { id: 'claude-sonnet-5-5', label: 'Grondig: Claude Sonnet 5.5 (circa 20× duurder)' },
+  { id: 'claude-haiku-5-5', label: 'Zuinig: Claude Haiku 5.5 (vaak onvoldoende, geen links)' },
+  { id: 'claude-sonnet-5-5', label: 'Aanbevolen: Claude Sonnet 5.5 (vindt advertenties met echte links)' },
   { id: 'claude-opus-5-5', label: 'Zeer grondig: Claude Opus 5.5 (circa 40× duurder)' }
 ];
 // Het lezen van de kavelpagina is overnemen van gegevens; daarvoor is het goedkoopste model genoeg.
 var MODEL_PAGINA = 'claude-haiku-5-5';
-var INST_STD = { doelmarge: 0.20, verkoopkosten: 0, verzend: 0, reparatie: 0, platform: 0, model: 'auto' };
+var INST_STD = { doelmarge: 0.20, verkoopkosten: 0, verzend: 0, reparatie: 0, platform: 0, model: 'claude-sonnet-5-5' };
 // API-prijzen in dollar per miljoen tokens (platform.claude.com/docs/en/about-claude/pricing, oktober 2026).
 // Haiku 5.5 kost meer zodra één verzoek boven 100.000 tokens komt.
 function usdTxt(x) { return '$' + (x || 0).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: x < 0.1 ? 3 : 2 }); }

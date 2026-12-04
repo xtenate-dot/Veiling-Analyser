@@ -77,12 +77,12 @@ En zet eventueel een uitnodigingscode, zodat alleen mensen die jij de code geeft
 npx wrangler secret put UITNODIGINGSCODE
 ```
 
-Wat het je kost, met de gemeten $0,015 per analyse:
+Wat het je kost, met de gemeten ongeveer $0,11 per analyse (Sonnet zoekt de prijzen; zie Kosten per analyse):
 
 | Gebruikers | Analyses per persoon per maand | AI-kosten per maand |
 |---|---|---|
-| 20 | 10 (volle limiet) | ongeveer $3 |
-| 100 | 10 (volle limiet) | ongeveer $15 |
+| 20 | 10 (volle limiet) | ongeveer $22 |
+| 100 | 10 (volle limiet) | ongeveer $110 |
 
 Daarbij komt $5 per maand voor Cloudflare Workers Paid. In de praktijk gebruikt niet iedereen de volle limiet, en herhaalde producten komen uit de gratis cache.
 
@@ -106,13 +106,13 @@ Je hebt ook [Node.js](https://nodejs.org) nodig op je computer, voor het command
 
 ## Kosten per analyse
 
-De server gebruikt standaard Claude Haiku 5.5 en hooguit één zoekopdracht per analyse:
+De server gebruikt Claude Haiku 5.5 om de kavelpagina te lezen en Claude Sonnet 5.5 om de prijzen te zoeken (in de test van 30 producten kon Haiku geen advertenties met een echte link leveren). Hooguit één zoekopdracht per analyse, tenzij een tweede ronde nodig is:
 
 - de kavelpagina haalt de server zelf op (gratis), Haiku leest een ingekorte versie: rond $0,001;
-- prijzen zoeken: hooguit 3 pagina's lezen (alleen tekstkosten) en 1 zoekopdracht van $0,01;
+- prijzen zoeken met Sonnet: gemeten gemiddeld ongeveer $0,11 per analyse, hoogstens ongeveer $0,25;
 - hetzelfde product in dezelfde staat binnen 3 dagen: de prijzen komen uit de gedeelde cache, dan kost het alleen het lezen van de kavelpagina.
 
-In de tests kwam een analyse uit op $0,015, en $0,001 met de cache. Echte pagina's kunnen langer zijn. Controleer na de eerste week in de Anthropic Console wat het werkelijk kost. Zet in `wrangler.toml` `ZOEKOPDRACHTEN = "0"` als je de zoekopdracht wilt schrappen; dan blijft het onder een cent, maar vindt hij bij zeldzame producten minder.
+In de tests (zonder cache) kwam een analyse gemiddeld op ongeveer $0,11, en $0,001 met de cache. Een analyse met uitkomst "onvoldoende" geeft het tegoed terug, maar kost jou wel de AI-kosten. Echte pagina's kunnen langer zijn. Controleer na de eerste week in de Anthropic Console wat het werkelijk kost. Zet in `wrangler.toml` `ZOEKOPDRACHTEN = "0"` als je de zoekopdracht wilt schrappen; dan blijft het onder een cent, maar vindt hij bij zeldzame producten minder.
 
 Twee veiligheidsgrenzen zitten ingebouwd:
 
