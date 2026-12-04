@@ -47,7 +47,7 @@ globalThis.fetch = async (url, opt = {}) => {
 };
 
 const env = {
-  DB: maakD1(), ANTHROPIC_API_KEY: 'sk-ant-server', APP_URL: 'https://app.test/app.html', APP_ORIGIN: 'https://app.test',
+  DB: maakD1(), MODEL_ESCALATIE: 'uit', ANTHROPIC_API_KEY: 'sk-ant-server', APP_URL: 'https://app.test/app.html', APP_ORIGIN: 'https://app.test',
   WELKOM_TEGOED: '2', LIMIET_GRATIS: '0', DAGBUDGET_USD: '20', DAGBUDGET_PER_KLANT_USD: '1', MAX_PER_UUR: '60',
   STRIPE_SECRET_KEY: 'sk_test_1', STRIPE_WEBHOOK_SECRET: 'whsec_test', STRIPE_PRICE_REGELMATIG: 'price_basis', STRIPE_PRICE_HANDELAAR: 'price_pro', STRIPE_PRICE_BUNDEL_25: 'price_b25',
   RESEND_API_KEY: 're_1', EMAIL_VAN: 'VA <noreply@test.nl>'

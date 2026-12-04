@@ -10,7 +10,7 @@ on:
         description: 'Producten: kommalijst met id (bijv. T01,T19,T29) of "alle" voor alle 30'
         default: 'T01,T19,T29'
       modellen:
-        description: 'Model: both, haiku of sonnet'
+        description: 'Model: both, haiku, sonnet of auto'
         default: 'both'
       max_usd:
         description: 'Stop als de gemeten kosten dit bedrag (USD) bereiken'
@@ -40,7 +40,7 @@ jobs:
           UITVOER: resultaat-${{ github.run_id }}-${{ github.run_attempt }}.json
         run: |
           [ -n "$ANTHROPIC_API_KEY" ] || { echo "Secret ANTHROPIC_API_KEY ontbreekt"; exit 1; }
-          [[ "$MODELLEN" =~ ^(both|haiku|sonnet)$ ]] || { echo "Ongeldig model"; exit 1; }
+          [[ "$MODELLEN" =~ ^(both|haiku|sonnet|auto)$ ]] || { echo "Ongeldig model"; exit 1; }
           [[ "$MAX_USD" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "Ongeldig bedrag"; exit 1; }
           [[ "$PRODUCTEN" =~ ^(DIAGNOSE2?|alle|T[0-9]{2}(,T[0-9]{2})*)$ ]] || { echo "Ongeldige producten"; exit 1; }
           if [ "$PRODUCTEN" = "DIAGNOSE2" ]; then node tests/testset/diagnose-fetch2.mjs; exit 0; fi

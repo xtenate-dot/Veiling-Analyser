@@ -403,13 +403,14 @@ function slaKavelsOp() {
 
 // ── Instellingen voor de berekening ──
 var MODELLEN = [
+  { id: 'auto', label: 'Automatisch: Haiku, bij twijfel ook Sonnet (aanbevolen)' },
   { id: 'claude-haiku-5-5', label: 'Zuinig: Claude Haiku 5.5 (standaard)' },
   { id: 'claude-sonnet-5-5', label: 'Grondig: Claude Sonnet 5.5 (circa 20× duurder)' },
   { id: 'claude-opus-5-5', label: 'Zeer grondig: Claude Opus 5.5 (circa 40× duurder)' }
 ];
 // Het lezen van de kavelpagina is overnemen van gegevens; daarvoor is het goedkoopste model genoeg.
 var MODEL_PAGINA = 'claude-haiku-5-5';
-var INST_STD = { doelmarge: 0.20, verkoopkosten: 0, model: 'claude-haiku-5-5' };
+var INST_STD = { doelmarge: 0.20, verkoopkosten: 0, verzend: 0, reparatie: 0, platform: 0, model: 'auto' };
 // API-prijzen in dollar per miljoen tokens (platform.claude.com/docs/en/about-claude/pricing, oktober 2026).
 // Haiku 5.5 kost meer zodra één verzoek boven 100.000 tokens komt.
 function usdTxt(x) { return '$' + (x || 0).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: x < 0.1 ? 3 : 2 }); }
@@ -450,6 +451,9 @@ function getInst() {
     if (raw) {
       if (typeof raw.doelmarge === 'number' && raw.doelmarge >= 0 && raw.doelmarge <= 0.8) i.doelmarge = raw.doelmarge;
       if (typeof raw.verkoopkosten === 'number' && raw.verkoopkosten >= 0 && raw.verkoopkosten <= 10000) i.verkoopkosten = raw.verkoopkosten;
+      if (typeof raw.verzend === 'number' && raw.verzend >= 0 && raw.verzend <= 10000) i.verzend = raw.verzend;
+      if (typeof raw.reparatie === 'number' && raw.reparatie >= 0 && raw.reparatie <= 10000) i.reparatie = raw.reparatie;
+      if (typeof raw.platform === 'number' && raw.platform >= 0 && raw.platform <= 0.5) i.platform = raw.platform;
       if (MODELLEN.some(function(m) { return m.id === raw.model; })) i.model = raw.model;
     }
   } catch (e) {}
@@ -476,8 +480,12 @@ function regelingOpties() {
 }
 // Totaal is lineair in het bod: totaal = bod × A + B
 // Hoogste bod waarbij de totale kosten niet boven 'totaal' uitkomen (nooit negatief)
+// Een bedrag dat de gebruiker bij dit kavel zelf invulde is het totaal aan verkoopkosten voor dit kavel.
+// Anders: overige kosten + verzending + reparatie + platformkosten (percentage van de verwachte verkoopprijs) uit de instellingen.
 function verkoopkostenVan(k) {
-  return (typeof k.verkoopkosten === 'number' && isFinite(k.verkoopkosten) && k.verkoopkosten >= 0) ? k.verkoopkosten : getInst().verkoopkosten;
+  if (typeof k.verkoopkosten === 'number' && isFinite(k.verkoopkosten) && k.verkoopkosten >= 0) return k.verkoopkosten;
+  var i = getInst();
+  return K.verkoopKostenTotaal(verkoopprijsVan(k), { vast: i.verkoopkosten, verzend: i.verzend, reparatie: i.reparatie, platform: i.platform });
 }
 // De code beoordeelt de betrouwbaarheid van de gevonden prijzen. Is die onvoldoende en heeft de gebruiker de prijs niet zelf gecontroleerd,
 // dan tonen we geen verwachte verkoopprijs, maximaal bod of koopadvies: liever geen getal dan een onjuist getal.
@@ -854,7 +862,10 @@ function bhHtml() {
   var inst = bhDraft.inst;
   var h = '<div class="bh-row"><div class="ctl-l">Berekening</div><div class="vk-grid">' +
     '<div><label class="ctl-l" for="bh-doel">Gewenste marge</label><div class="money pct"><input class="input" id="bh-doel" type="text" inputmode="decimal" value="' + pctTxt(inst.doelmarge * 100) + '"><span>%</span></div></div>' +
-    '<div><label class="ctl-l" for="bh-vkst">Verkoopkosten per kavel</label><div class="money"><span>&euro;</span><input class="input" id="bh-vkst" type="text" inputmode="decimal" value="' + (inst.verkoopkosten ? bedragTxt(inst.verkoopkosten) : '') + '"></div></div></div>' +
+    '<div><label class="ctl-l" for="bh-vkst">Overige verkoopkosten per kavel</label><div class="money"><span>&euro;</span><input class="input" id="bh-vkst" type="text" inputmode="decimal" value="' + (inst.verkoopkosten ? bedragTxt(inst.verkoopkosten) : '') + '"></div></div>' +
+    '<div><label class="ctl-l" for="bh-verzend">Verzendkosten per kavel</label><div class="money"><span>&euro;</span><input class="input" id="bh-verzend" type="text" inputmode="decimal" value="' + (inst.verzend ? bedragTxt(inst.verzend) : '') + '"></div></div>' +
+    '<div><label class="ctl-l" for="bh-rep">Reparatiekosten per kavel</label><div class="money"><span>&euro;</span><input class="input" id="bh-rep" type="text" inputmode="decimal" value="' + (inst.reparatie ? bedragTxt(inst.reparatie) : '') + '"></div></div>' +
+    '<div><label class="ctl-l" for="bh-plat">Platformkosten (% van de verkoopprijs)</label><div class="money pct"><input class="input" id="bh-plat" type="text" inputmode="decimal" value="' + (inst.platform ? pctTxt(inst.platform * 100) : '') + '"><span>%</span></div></div></div>' +
     (serverModus() ? '' : '<label class="ctl-l" for="bh-model" style="margin-top:10px">AI-model</label><select class="input select" id="bh-model">' +
     MODELLEN.map(function(m) { return '<option value="' + m.id + '">' + m.label + '</option>'; }).join('') + '</select>') +
     (!serverModus() && apiTotaal() ? '<div class="help">Gebruikt sinds ' + new Date(apiTotaal().sinds).toLocaleDateString('nl-NL') + ': ' + apiTotaal().n + ' analyses, samen ongeveer ' + usdTxt(apiTotaal().usd) + ' (berekend uit wat de API terugmeldt).</div>' : '') +
@@ -894,6 +905,9 @@ function bhLees() {
   bhDraft._s = s; bhDraft.standaard.regeling = s.regeling;
   bhDraft._doel = document.getElementById('bh-doel').value;
   bhDraft._vkst = document.getElementById('bh-vkst').value;
+  bhDraft._verzend = document.getElementById('bh-verzend').value;
+  bhDraft._rep = document.getElementById('bh-rep').value;
+  bhDraft._plat = document.getElementById('bh-plat').value;
   if (document.getElementById('bh-model')) bhDraft.inst.model = document.getElementById('bh-model').value;
 }
 function bhRender() {
@@ -911,22 +925,29 @@ function bhRender() {
   }
   if (bhDraft._doel != null) document.getElementById('bh-doel').value = bhDraft._doel;
   if (bhDraft._vkst != null) document.getElementById('bh-vkst').value = bhDraft._vkst;
+  if (bhDraft._verzend != null) document.getElementById('bh-verzend').value = bhDraft._verzend;
+  if (bhDraft._rep != null) document.getElementById('bh-rep').value = bhDraft._rep;
+  if (bhDraft._plat != null) document.getElementById('bh-plat').value = bhDraft._plat;
   bhZetSelects();
 }
 function bhVoegToe() { bhLees(); bhDraft.huizen.push({ naam: '', match: '', opgeld: 0.18, btw: 0.21, vast: 0, regeling: 'volledig', _o: '18', _b: '21', _v: '' }); bhRender(); var n = document.getElementById('bh-n-' + (bhDraft.huizen.length - 1)); if (n) n.focus(); }
 function bhVerwijder(i) { bhLees(); bhDraft.huizen.splice(i, 1); bhRender(); }
 function bhHerstel() {
   bhLees();
-  bhDraft = { huizen: kopie(VEILING_STD), standaard: kopie(VEILING_ONBEKEND_STD), inst: bhDraft.inst, _doel: bhDraft._doel, _vkst: bhDraft._vkst };
+  bhDraft = { huizen: kopie(VEILING_STD), standaard: kopie(VEILING_ONBEKEND_STD), inst: bhDraft.inst, _doel: bhDraft._doel, _vkst: bhDraft._vkst, _verzend: bhDraft._verzend, _rep: bhDraft._rep, _plat: bhDraft._plat };
   bhRender();
 }
 function bhOpslaan() {
   bhLees();
   var box = document.getElementById('bh-err');
   var fout = '', huizen = [], namen = {};
-  var doel = leesPct(bhDraft._doel), vkst = leesEuro(bhDraft._vkst);
+  var doel = leesPct(bhDraft._doel), vkst = leesEuro(bhDraft._vkst), verzend = leesEuro(bhDraft._verzend), rep = leesEuro(bhDraft._rep);
+  var plat = String(bhDraft._plat == null ? '' : bhDraft._plat).trim() === '' ? 0 : leesPct(bhDraft._plat);
   if (doel === null || !isFinite(doel) || doel > 80) fout = 'Vul bij gewenste marge een percentage tussen 0 en 80 in, bijvoorbeeld 20.';
-  else if (!geldigVast(vkst)) fout = 'Vul bij verkoopkosten een geldig bedrag in, of laat het leeg.';
+  else if (!geldigVast(vkst)) fout = 'Vul bij overige verkoopkosten een geldig bedrag in, of laat het leeg.';
+  else if (!geldigVast(verzend)) fout = 'Vul bij verzendkosten een geldig bedrag in, of laat het leeg.';
+  else if (!geldigVast(rep)) fout = 'Vul bij reparatiekosten een geldig bedrag in, of laat het leeg.';
+  else if (plat === null || !isFinite(plat) || plat > 50) fout = 'Vul bij platformkosten een percentage tussen 0 en 50 in, of laat het leeg.';
   function tarief(r, wie) {
     var o = leesPct(r._o), b = leesPct(r._b), v = leesEuro(r._v);
     if (o === null || !isFinite(o) || o > 50) return 'Controleer het percentage veilingkosten van ' + wie + ' (0 tot 50).';
@@ -950,7 +971,7 @@ function bhOpslaan() {
   if (typeof std === 'string') fout = std;
   if (fout) { box.textContent = fout; box.style.display = 'block'; return; }
   var oudeInst = JSON.stringify(getInst());
-  if (!bewaarVeilingCfg({ huizen: huizen, standaard: std }) || !bewaarInst({ doelmarge: doel / 100, verkoopkosten: vkst, model: bhDraft.inst.model })) {
+  if (!bewaarVeilingCfg({ huizen: huizen, standaard: std }) || !bewaarInst({ doelmarge: doel / 100, verkoopkosten: vkst, verzend: verzend, reparatie: rep, platform: plat / 100, model: bhDraft.inst.model })) {
     box.textContent = 'Opslaan lukt niet in deze browser (opslag geblokkeerd).'; box.style.display = 'block'; return;
   }
   closeModal();
@@ -1030,7 +1051,8 @@ async function voerAnalyseUit(input) {
   return K.analyseer(input, {
     anthropic: anthropicDirect,
     modelPagina: MODEL_PAGINA,
-    modelPrijzen: getInst().model,
+    modelPrijzen: getInst().model === 'auto' ? 'claude-haiku-5-5' : getInst().model,
+    modelEscalatie: getInst().model === 'auto' ? 'claude-sonnet-5-5' : null,
     rdw: function(k) { return K.rdwOpzoeken(k, function(u, o) { return fetch(u, o); }); },
     cacheLees: function(sl) { return leesPrijsCache(sl); },
     cacheSchrijf: function(sl, pr) { bewaarPrijsCache(sl, pr); },

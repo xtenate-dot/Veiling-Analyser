@@ -864,6 +864,8 @@ async function analyse(request, env) {
       rdw: (k) => K.rdwOpzoeken(k, (u, o) => fetch(u, Object.assign({}, o, { signal: AbortSignal.timeout(6000) }))),
       modelPagina: env.MODEL_PAGINA || 'claude-haiku-5-5',
       modelPrijzen: env.MODEL_PRIJZEN || 'claude-haiku-5-5',
+      // Bij een onzeker resultaat zoekt dit grondiger model opnieuw ('uit' zet dat uit)
+      modelEscalatie: env.MODEL_ESCALATIE === 'uit' ? null : (env.MODEL_ESCALATIE || 'claude-sonnet-5-5'),
       maxZoek: env.ZOEKOPDRACHTEN != null ? Number(env.ZOEKOPDRACHTEN) : 1,
       cacheLees: async (sl) => {
         const r = await env.DB.prepare('SELECT data FROM prijscache WHERE sleutel = ? AND tijd > ?').bind(sl, Date.now() - CACHE_DAGEN * 864e5).first();

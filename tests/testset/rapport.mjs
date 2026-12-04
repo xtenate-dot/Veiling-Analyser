@@ -39,6 +39,8 @@ const leegZoek = data.filter(r => (r.zoeklog || []).some(z => z.soort === 'zoeke
 o.push('- Analyses met een geslaagde zoekopdracht zonder resultaten: ' + leegZoek.length + '.');
 const tweede = data.filter(r => r.tweede_ronde);
 o.push('- Analyses met een tweede zoekronde: ' + tweede.length + (tweede.length ? ' (' + tweede.map(r => r.id + ' ' + r.model + ': ' + (r.tweede_ronde_info || ('mislukt: ' + r.tweede_ronde_fout))).join('; ') + ')' : '') + '.');
+const esc = data.filter(r => r.model_info && r.model_info.uitgevoerd);
+if (esc.length) o.push('- Automatisch doorgeschakeld naar een grondiger model: ' + esc.length + ' (' + esc.map(r => r.id + ': ' + r.model_info.eerste.niveau + '/' + r.model_info.eerste.passend + ' passend -> ' + r.model_info.tweede.niveau + '/' + r.model_info.tweede.passend + ' passend, gekozen ' + r.model_info.gekozen).join('; ') + ').');
 const overgeslagen = data.filter(r => r.tweede_ronde_overgeslagen);
 if (overgeslagen.length) o.push('- Tweede ronde overgeslagen wegens kostenbudget: ' + overgeslagen.map(r => r.id + ' ' + r.model + ' (' + r.tweede_ronde_overgeslagen + ')').join('; ') + '.');
 o.push('Alle kosten zijn gemeten uit de API-gegevens. De klassen B en D zijn een automatische indeling; of een afkeuring terecht was moet per product met de lijst van vergelijkingen worden nagekeken.\n');

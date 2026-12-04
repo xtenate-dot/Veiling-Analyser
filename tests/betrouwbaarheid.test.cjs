@@ -463,4 +463,31 @@ t('een voltage- of vermogenproduct zonder typenummer is niet toetsbaar', () => {
   assert.deepStrictEqual(K.berekenBetrouwbaarheid(pr([ad('accuboormachine 18V a', 50), ad('accuboormachine 18V b', 60), ad('accuboormachine 18V c', 70)], { marktplaats: { gemiddeld: 60 } }), null, 'accuboormachine 18V', 'accuboormachine 18V', nu).niveau, 'onvoldoende');
   assert.strictEqual(K.toetsEisen('boormachine', e).past, null); // niet te toetsen: de advertentie wordt niet afgekeurd, maar er zijn dan 5 passende nodig
 });
+t('fase 3: minder dan 3 advertenties met bevestigde link geeft geen advies, ook met 6 passende', () => {
+  const ads = [1, 2, 3, 4, 5, 6].map(i => ad('DeWalt DCD791 ' + i, 200 + i * 5, 'vraagprijs', { bevestigd: i <= 2 }));
+  const b = K.berekenBetrouwbaarheid(pr(ads), pagina, 'x', '', nu);
+  assert.strictEqual(b.niveau, 'onvoldoende'); assert.ok(/controleerbare bronnen/.test(b.weigerreden), b.reden);
+});
+t('fase 3: precies 3 bevestigde links van 6 passende volstaat', () => {
+  const ads = [1, 2, 3, 4, 5, 6].map(i => ad('DeWalt DCD791 ' + i, 200 + i * 5, 'vraagprijs', { bevestigd: i <= 3 }));
+  assert.notStrictEqual(K.berekenBetrouwbaarheid(pr(ads), pagina, 'x', '', nu).niveau, 'onvoldoende');
+});
+t('fase 3: merkloos product met 5 bevestigde advertenties maar prijzen 3x uiteen: geen advies (T23)', () => {
+  const T23 = 'Eikenhouten eettafel 180x90 cm, merk onbekend, gebruikt';
+  const vijf = [75, 150, 50, 50, 120].map((p, i) => ad('Eiken eettafel 180x90 cm ' + i, p));
+  const b = K.berekenBetrouwbaarheid(pr(vijf, { marktplaats: { gemiddeld: 80 } }), null, T23, T23, nu);
+  assert.strictEqual(b.niveau, 'onvoldoende'); assert.ok(/zonder merk of typenummer/.test(b.weigerreden), b.reden);
+});
+t('fase 3: merkloos product met 5 advertenties maar slechts 4 bevestigd: geen advies', () => {
+  const T23 = 'Eikenhouten eettafel 180x90 cm, merk onbekend, gebruikt';
+  const vijf = [80, 90, 100, 85, 95].map((p, i) => ad('Eiken eettafel 180x90 cm ' + i, p, 'vraagprijs', { bevestigd: i < 4 }));
+  assert.strictEqual(K.berekenBetrouwbaarheid(pr(vijf, { marktplaats: { gemiddeld: 90 } }), null, T23, T23, nu).niveau, 'onvoldoende');
+});
+t('fase 3: link zonder URL wordt alleen hersteld bij een eenduidige titel uit de zoekresultaten', () => {
+  const bronnen = [{ url: 'https://www.marktplaats.nl/a/1', titel: 'Dewalt DCD791 met accu 5ah' }, { url: 'https://www.marktplaats.nl/a/2', titel: 'Twee keer dezelfde titel' }, { url: 'https://www.marktplaats.nl/a/3', titel: 'Twee keer dezelfde titel' }];
+  const lijst = [{ titel: 'Dewalt DCD791 met accu 5ah (Den Haag)', prijs: 135, url: null, bevestigd: false }, { titel: 'Twee keer dezelfde titel', prijs: 100, url: null, bevestigd: false }, { titel: 'Heel andere advertentie die niet bestaat', prijs: 90, url: null, bevestigd: false }];
+  K.herstelLinks(lijst, bronnen);
+  assert.strictEqual(lijst[0].url, 'https://www.marktplaats.nl/a/1'); assert.strictEqual(lijst[0].bevestigd, true); assert.strictEqual(lijst[0].url_hersteld, true);
+  assert.strictEqual(lijst[1].url, null); assert.strictEqual(lijst[2].url, null); assert.strictEqual(lijst[2].bevestigd, false);
+});
 console.log(n + ' tests ok');

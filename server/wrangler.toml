@@ -56,6 +56,8 @@ EIGENAAR_EMAIL = "xtenate@gmail.com"
 # AI-modellen (Haiku is ruim 20x goedkoper dan Sonnet)
 MODEL_PAGINA = "claude-haiku-5-5"
 MODEL_PRIJZEN = "claude-haiku-5-5"
+# Bij een onzeker resultaat zoekt dit grondiger model opnieuw; "uit" schakelt dat uit
+MODEL_ESCALATIE = "claude-sonnet-5-5"
 # Zoekopdrachten per analyse ($0,01 per stuk). 1 = beter bij weinig aanbod, 0 = altijd goedkoper
 ZOEKOPDRACHTEN = "1"
 # Openbare sitekey van Cloudflare Turnstile (botcontrole bij aanmelden); leeg = uit

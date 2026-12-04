@@ -9,10 +9,12 @@ const kost = (i, o, z) => K.apiKostenVan(MODEL, usage(i, o, z));
 const adv = (t, p, soort) => ({ platform: 'Marktplaats', titel: t, prijs: p, soort: soort || 'vraagprijs', staat: '', datum: null, url: 'https://www.marktplaats.nl/a/' + encodeURIComponent(t) });
 const prijsJson = (ads) => JSON.stringify({ productnaam: 'iPhone 13 128GB', categorie: 'telefoon', nieuwprijs: null, tweedehands: ads, marktplaats: { laag: 300, gemiddeld: 350, hoog: 400, werkend_gemiddeld: null, vertrouwen: 'hoog', aantal_vergelijkbaar: ads.length, tip: '', verkooptijd: '', zoekwoorden: [] }, ebay: { laag: null, gemiddeld: null, hoog: null, vertrouwen: 'laag' }, partij: null, toelichting: 'x', aandachtspunten: [] });
 const antwoord = (tekst, u, extraBlokken) => ({ stop_reason: 'end_turn', content: (extraBlokken || []).concat([{ type: 'text', text: tekst }]), usage: u });
+const ALLE_ADS = [];
 const zoekBlokken = (n) => Array.from({ length: n }, (_, i) => [{ type: 'server_tool_use', id: 's' + i, name: 'web_search', input: { query: 'q' + i } },
-  { type: 'web_search_tool_result', tool_use_id: 's' + i, content: [{ type: 'web_search_result', url: 'https://www.marktplaats.nl/l/' + i, title: 't' }] }]).flat();
+  { type: 'web_search_tool_result', tool_use_id: 's' + i, content: [{ type: 'web_search_result', url: 'https://www.marktplaats.nl/l/' + i, title: 't' }].concat(ALLE_ADS.map((a) => ({ type: 'web_search_result', url: a.url, title: a.titel }))) }]).flat();
 const GOED = [adv('Apple iPhone 13 128GB blauw', 400), adv('iPhone 13 128 GB zwart', 380), adv('Apple iPhone 13 128GB', 390)];
 const SLECHT = [adv('Apple iPhone 13 256GB', 450), adv('iPhone 12 128GB', 300)];
+ALLE_ADS.push(...GOED, ...SLECHT);
 const basis = (anthropic, extra) => Object.assign({ anthropic, modelPagina: MODEL, modelPrijzen: MODEL, maxZoek: 1 }, extra);
 let n = 0; const t = async (naam, f) => { await f(); n++; console.log('ok -', naam); };
 
@@ -146,6 +148,48 @@ let n = 0; const t = async (naam, f) => { await f(); n++; console.log('ok -', na
     const tekst = JSON.stringify(bodies);
     assert.ok(!/ebay\.nl\/sch/.test(tekst) && !/bol\.com\/nl\/nl\/s\//.test(tekst) && !/LH_Sold/.test(tekst), 'zoekpagina-URL staat nog in de opdracht');
     assert.ok(/robots\.txt/.test(tekst) && /Catawiki/.test(tekst) && /Twijfel je, dan/.test(tekst));
+  });
+
+  // ── Fase 3: automatische modelkeuze ──
+  const SONNET = 'claude-sonnet-5-5';
+  const perModel = (haikuAds, sonnetAds, tel) => async (body) => { tel[body.model] = (tel[body.model] || 0) + 1; return antwoord(prijsJson(body.model === SONNET ? sonnetAds : haikuAds), usage(1000, 500, 1), zoekBlokken(1)); };
+  const metEsc = (anthropic, extra) => basis(anthropic, Object.assign({ modelEscalatie: SONNET }, extra));
+  const kostM = (m, i, o, z) => K.apiKostenVan(m, usage(i, o, z));
+
+  await t('automatisch: onzeker met Haiku, grondiger Sonnet vindt genoeg: Sonnet-resultaat blijft en alle kosten tellen', async () => {
+    const tel = {};
+    const res = await K.analyseer({ extra: 'iPhone 13 128GB' }, metEsc(perModel(SLECHT, GOED, tel)));
+    assert.strictEqual(tel[SONNET], 1); assert.strictEqual(res.prijzen.model_info.gekozen, SONNET);
+    assert.notStrictEqual(res.prijzen.betrouwbaarheid.niveau, 'onvoldoende');
+    const verwacht = tel[MODEL] * kostM(MODEL, 1000, 500, 1) + kostM(SONNET, 1000, 500, 1);
+    assert.ok(Math.abs(res.usd - verwacht) < 1e-9, res.usd + ' vs ' + verwacht);
+    assert.strictEqual(res.usd, res.boekhouding.usd);
+  });
+  await t('automatisch: Haiku is voldoende betrouwbaar: Sonnet wordt niet gebruikt', async () => {
+    const tel = {};
+    const res = await K.analyseer({ extra: 'iPhone 13 128GB' }, metEsc(perModel(GOED, GOED, tel)));
+    assert.strictEqual(tel[SONNET], undefined); assert.strictEqual(res.prijzen.model_info, undefined);
+  });
+  await t('automatisch: Sonnet is niet beter: het eerste resultaat blijft en dat staat erbij', async () => {
+    const tel = {};
+    const res = await K.analyseer({ extra: 'iPhone 13 128GB' }, metEsc(perModel(SLECHT, SLECHT, tel)));
+    assert.strictEqual(res.prijzen.model_info.gekozen, MODEL); assert.strictEqual(res.prijzen.betrouwbaarheid.niveau, 'onvoldoende');
+    assert.strictEqual(res.usd, res.boekhouding.usd);
+  });
+  await t('automatisch uit (geen modelEscalatie): nooit Sonnet', async () => {
+    const tel = {};
+    await K.analyseer({ extra: 'iPhone 13 128GB' }, basis(perModel(SLECHT, GOED, tel)));
+    assert.strictEqual(tel[SONNET], undefined);
+  });
+  await t('automatisch: kostenbudget te krap voor Sonnet: geen escalatie en de reden staat erbij', async () => {
+    const tel = {};
+    const res = await K.analyseer({ extra: 'iPhone 13 128GB' }, metEsc(perModel(SLECHT, GOED, tel), { maxUsdPerAnalyse: 0.1 }));
+    assert.strictEqual(tel[SONNET], undefined);
+    assert.strictEqual(res.prijzen.model_info && res.prijzen.model_info.uitgevoerd, false);
+  });
+  await t('automatisch: Sonnet-fout: Haiku-resultaat blijft en de fout staat erbij', async () => {
+    const res = await K.analyseer({ extra: 'iPhone 13 128GB' }, metEsc(async (body) => { if (body.model === SONNET) throw Object.assign(new Error('Overloaded'), { apiType: 'overloaded_error', status: 529 }); return antwoord(prijsJson(SLECHT), usage(1000, 500, 1), zoekBlokken(1)); }));
+    assert.strictEqual(res.prijzen.model_info.gekozen, MODEL); assert.ok(/Overloaded/.test(res.prijzen.model_info.fout));
   });
 
   console.log(n + ' tests ok');

@@ -39,6 +39,14 @@
     var btw = ((t.regeling === 'volledig' ? bod : 0) + vk + t.vast) * b;
     return { bod: bod, vk: vk, vast: t.vast, btw: btw, totaal: bod + vk + t.vast + btw };
   }
+  // Alle kosten van het doorverkopen: overige kosten, verzending, reparatie en een percentage platformkosten over de verkoopprijs.
+  // v = { vast, verzend, reparatie, platform } met platform als fractie (0,1 = 10%). Ongeldige of negatieve waarden tellen als 0.
+  function verkoopKostenTotaal(gem, v) {
+    v = v || {};
+    function pos(x) { return typeof x === 'number' && isFinite(x) && x > 0 ? x : 0; }
+    var p = Math.min(pos(v.platform), 0.5);
+    return pos(v.vast) + pos(v.verzend) + pos(v.reparatie) + p * pos(gem);
+  }
   // Hoogste bod waarbij de totale kosten niet boven 'totaal' uitkomen (nooit negatief)
   function bodVoorTotaal(totaal, t) {
     var f = kostenFactoren(t);
@@ -649,6 +657,7 @@
         bevestigd: !!(u && r.bevestigd(u))
       };
     }).filter(function (a) { return a.prijs > 0; }).slice(0, 12);
+    herstelLinks(lijst, r.bronnen || []);
     // Geen verwachte verkoopprijs ingevuld, maar wel prijzen gevonden? Dan leiden we hem daar voorzichtig van af
     var afgeleid = null;
     if (!mp) {
@@ -883,6 +892,21 @@
     return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
   }
   var MIN_PASSEND = 3; // zo weinig passende advertenties zijn nodig voor een advies; minder is altijd onvoldoende
+  // Een advertentie zonder link krijgt alleen een link als een opgehaald zoekresultaat (echt uit de zoekdienst) dezelfde titel heeft.
+  // Titels worden zonder leestekens en hoofdletters vergeleken; een plaatsnaam tussen haakjes achteraan telt niet mee.
+  function titelSleutel(t) { return String(t || '').toLowerCase().replace(/\([^)]*\)\s*$/, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function herstelLinks(lijst, bronnen) {
+    var gebruikt = {};
+    lijst.forEach(function (a) { if (a.url) gebruikt[normUrl(a.url)] = 1; });
+    lijst.forEach(function (a) {
+      if (a.url) return;
+      var t = titelSleutel(a.titel);
+      if (t.length < 12) return;
+      var kand = bronnen.filter(function (b) { return b && b.url && !gebruikt[normUrl(b.url)] && titelSleutel(b.titel) === t; });
+      if (kand.length !== 1) return; // alleen bij een eenduidige treffer
+      a.url = kand[0].url; a.bevestigd = true; a.url_hersteld = true; gebruikt[normUrl(a.url)] = 1;
+    });
+  }
   function berekenBetrouwbaarheid(prijzen, pagina, product, extra, nu) {
     nu = nu || Date.now();
     var mp = prijzen && prijzen.marktplaats;
@@ -958,6 +982,9 @@
       var ratioW = pp.length >= 2 && Math.min.apply(null, pp) > 0 ? Math.max.apply(null, pp) / Math.min.apply(null, pp) : 1;
       if (ratioW > 3) weiger = 'De ' + n + ' passende advertenties lopen te ver uiteen in prijs (hoogste €' + Math.round(Math.max.apply(null, pp)) + ', laagste €' + Math.round(Math.min.apply(null, pp)) + '): dat wijst op verschillen in staat of uitvoering die we niet kunnen controleren.';
       else if (mp && mp.gemiddeld > 0 && ref && (mp.gemiddeld > ref * 1.5 || mp.gemiddeld < ref * 0.5)) weiger = 'De verwachte verkoopprijs (€' + Math.round(mp.gemiddeld) + ') wordt niet gedragen door de passende advertenties (mediaan €' + Math.round(ref) + ').';
+      else if (bevestigd < MIN_PASSEND) weiger = 'Te weinig controleerbare bronnen: van de ' + n + ' passende advertenties hebben er maar ' + bevestigd + ' een link die echt in de zoekresultaten stond. Er zijn er minstens ' + MIN_PASSEND + ' nodig om de prijs na te kunnen kijken.';
+      else if (!testbaar && ratioW > 2.5) weiger = 'Het product is zonder merk of typenummer beschreven en de prijzen lopen sterk uiteen (hoogste €' + Math.round(Math.max.apply(null, pp)) + ', laagste €' + Math.round(Math.min.apply(null, pp)) + '). Bij zulke producten is een prijsadvies niet betrouwbaar.';
+      else if (!testbaar && bevestigd < 5) weiger = 'Het product is te algemeen beschreven (geen merk, typenummer of uitvoering) en er zijn minder dan 5 advertenties met een bevestigde link.';
       else if (!testbaar && n < 5) weiger = 'Het product is te algemeen beschreven (geen merk, typenummer of uitvoering; alleen afmetingen of vermogen zijn niet genoeg) om advertenties te kunnen toetsen. Dan zijn minstens 5 passende advertenties nodig; er zijn er ' + n + '.';
     }
     var begrensd = n < MIN_PASSEND || !live || !!weiger;
@@ -1037,6 +1064,31 @@
       return res;
     } catch (e) { e.boekhouding = boek; e.usd = boek.usd; throw e; }
   }
+  // Automatische modelkeuze: het zuinige model zoekt eerst. Is het resultaat onzeker (onvoldoende of lage betrouwbaarheid),
+  // dan zoekt het grondiger model opnieuw. Het beste van de twee blijft staan; beide gelden voor dezelfde kwaliteitsregels.
+  var NIVEAU_RANG = { onvoldoende: 0, laag: 1, middel: 2, hoog: 3 };
+  async function escaleerIndienNodig(prijzen, product, pagina, extra, url, deps, boek) {
+    var uit = { prijzen: prijzen, extraUsd: 0 };
+    if (!deps.modelEscalatie || deps.modelEscalatie === deps.modelPrijzen || !prijzen || prijzen.live === false) return uit;
+    var b1 = berekenBetrouwbaarheid(prijzen, pagina, product, extra);
+    if (b1.niveau !== 'onvoldoende' && b1.niveau !== 'laag') return uit;
+    var budget = deps.maxUsdPerAnalyse;
+    if (budget > 0 && boek && boek.usd + 0.15 > budget) { prijzen.model_info = { van: deps.modelPrijzen, naar: deps.modelEscalatie, uitgevoerd: false, reden: 'Het kostenbudget van deze analyse liet een tweede onderzoek met een grondiger model niet toe.' }; return uit; }
+    var deps2 = Object.assign({}, deps, { modelPrijzen: deps.modelEscalatie });
+    var p2;
+    try { p2 = await zoekPrijzen(product, pagina, extra, url, deps2); }
+    catch (e) {
+      if (e && e.apiType && !isToolFout(e)) { prijzen.model_info = { van: deps.modelPrijzen, naar: deps.modelEscalatie, uitgevoerd: true, gekozen: deps.modelPrijzen, fout: String(e.message || e).slice(0, 200) }; return { prijzen: prijzen, extraUsd: (e.usd || (e.resultaat && e.resultaat.usd) || 0) }; }
+      prijzen.model_info = { van: deps.modelPrijzen, naar: deps.modelEscalatie, uitgevoerd: true, gekozen: deps.modelPrijzen, fout: String((e && e.message) || e).slice(0, 200) };
+      return { prijzen: prijzen, extraUsd: (e && (e.usd || (e.resultaat && e.resultaat.usd))) || 0 };
+    }
+    var b2 = berekenBetrouwbaarheid(p2, pagina, product, extra);
+    var beter = NIVEAU_RANG[b2.niveau] > NIVEAU_RANG[b1.niveau] || (NIVEAU_RANG[b2.niveau] === NIVEAU_RANG[b1.niveau] && b2.aantal_passend > b1.aantal_passend);
+    var info = { van: deps.modelPrijzen, naar: deps.modelEscalatie, uitgevoerd: true, reden: 'Betrouwbaarheid ' + b1.niveau + ' met het zuinige model.', eerste: { niveau: b1.niveau, passend: b1.aantal_passend }, tweede: { niveau: b2.niveau, passend: b2.aantal_passend }, gekozen: beter ? deps.modelEscalatie : deps.modelPrijzen };
+    if (beter) { p2.model_info = info; return { prijzen: p2, extraUsd: prijzen.usd || 0 }; }
+    prijzen.model_info = info;
+    return { prijzen: prijzen, extraUsd: p2.usd || 0 };
+  }
   async function analyseerIntern(input, deps, boek) {
     var url = input.url || '', extra = input.extra || '', fotos = fotoBlokken(input.fotos).length ? input.fotos : null;
     var pagina = null, live = true, waarschuwingen = [], extraUsd = 0;
@@ -1078,6 +1130,8 @@
     if (live && !prijzen) {
       try {
         prijzen = await zoekPrijzen(product, pagina, extra, url, deps);
+        var esc = await escaleerIndienNodig(prijzen, product, pagina, extra, url, deps, boek);
+        prijzen = esc.prijzen; extraUsd += esc.extraUsd;
         // Alleen delen met anderen als niemand de opdracht heeft kunnen beïnvloeden (geen eigen tekst of foto's)
         if (prijzen.live && sleutel && deps.cacheSchrijf && !extra && !fotos && !zonderAdvertenties(prijzen)) { try { await deps.cacheSchrijf(sleutel, prijzen); } catch (e) {} }
       } catch (e) {
@@ -1118,6 +1172,7 @@
       [prijzen.marktplaats, prijzen.ebay].forEach(function (pl) { if (pl) { pl.vertrouwen_ai = pl.vertrouwen; pl.vertrouwen = bet.niveau; } });
       herkenning = bepaalHerkenning(pagina, product, extra, bet);
     }
+    if (prijzen && prijzen.model_info && prijzen.model_info.uitgevoerd && prijzen.model_info.gekozen === prijzen.model_info.naar) waarschuwingen.push('Het eerste prijsonderzoek was onzeker. Daarom is met een grondiger AI-model opnieuw gezocht; deze uitkomst komt daarvan.');
     var defectTekst = defectWaarschuwing(pagina, prijzen);
     if (defectTekst) waarschuwingen.push(defectTekst);
     if (deps.opStap) deps.opStap(3);
@@ -1128,7 +1183,7 @@
   }
 
   root.VAKern = {
-    REGELINGEN: REGELINGEN, normTarief: normTarief, kostenFactoren: kostenFactoren, berekenKosten: berekenKosten, bodVoorTotaal: bodVoorTotaal,
+    REGELINGEN: REGELINGEN, normTarief: normTarief, kostenFactoren: kostenFactoren, berekenKosten: berekenKosten, bodVoorTotaal: bodVoorTotaal, verkoopKostenTotaal: verkoopKostenTotaal,
     API_PRIJS: API_PRIJS, apiKostenVan: apiKostenVan,
     parseBedrag: parseBedrag, num: num, kortTekst: kortTekst, veiligeUrl: veiligeUrl, normUrl: normUrl, hostVan: hostVan, parseJSON: parseJSON,
     naamUitUrl: naamUitUrl, korteZoekterm: korteZoekterm, htmlNaarTekst: htmlNaarTekst, zoekUrls: zoekUrls, cacheSleutel: cacheSleutel,
@@ -1136,6 +1191,6 @@
     normKenteken: normKenteken, kentekenMetStreepjes: kentekenMetStreepjes, vindKenteken: vindKenteken, normRdw: normRdw, rdwOpzoeken: rdwOpzoeken,
     apiFout: apiFout, isToolFout: isToolFout, vraagClaude: vraagClaude,
     leesKavelpagina: leesKavelpagina, zoekPrijzen: zoekPrijzen, schatPrijzen: schatPrijzen, normPrijzen: normPrijzen,
-    bepaalProduct: bepaalProduct, berekenBetrouwbaarheid: berekenBetrouwbaarheid, defectWoord: defectWoord, isTypecode: isTypecode, isSpecMaat: isSpecMaat, partijWoord: partijWoord, chipsVan: chipsVan, toetsEisen: toetsEisen, matchEisen: matchEisen, bepaalHerkenning: bepaalHerkenning, analyseer: analyseer, defectWaarschuwing: defectWaarschuwing
+    bepaalProduct: bepaalProduct, berekenBetrouwbaarheid: berekenBetrouwbaarheid, defectWoord: defectWoord, herstelLinks: herstelLinks, isTypecode: isTypecode, isSpecMaat: isSpecMaat, partijWoord: partijWoord, chipsVan: chipsVan, toetsEisen: toetsEisen, matchEisen: matchEisen, bepaalHerkenning: bepaalHerkenning, analyseer: analyseer, defectWaarschuwing: defectWaarschuwing
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

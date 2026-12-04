@@ -14,7 +14,8 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   tweedehands: [
     { platform: 'Marktplaats', titel: 'iPhone 13 128GB blauw', prijs: 575, soort: 'vraagprijs', staat: 'gebruikt', url: 'https://www.marktplaats.nl/v/telecommunicatie/mobiele-telefoons-apple-iphone/m2000000001-iphone-13' },
     { platform: 'eBay', titel: 'iPhone 13 128GB', prijs: 560, soort: 'verkocht', staat: 'gebruikt', url: 'https://www.ebay.nl/itm/1234567890' },
-    { platform: 'Marktplaats', titel: 'iPhone 13 128GB verzonnen', prijs: 640, soort: 'vraagprijs', staat: 'gebruikt', url: 'https://www.marktplaats.nl/v/verzonnen/m999-nep' } ],
+    { platform: 'Marktplaats', titel: 'iPhone 13 128GB verzonnen', prijs: 640, soort: 'vraagprijs', staat: 'gebruikt', url: 'https://www.marktplaats.nl/v/verzonnen/m999-nep' },
+    { platform: 'eBay', titel: 'iPhone 13 128GB zwart', prijs: 575, soort: 'vraagprijs', staat: 'gebruikt', url: 'https://www.ebay.nl/itm/2222222222' } ],
   marktplaats: { laag: 500, gemiddeld: 600, hoog: 700, vertrouwen: 'middel', aantal_vergelijkbaar: 3, tip: 'Foto van batterijstatus', verkooptijd: '1-2 weken', zoekwoorden: ['iphone 13'] },
   ebay: { laag: 520, gemiddeld: 560, hoog: 610, vertrouwen: 'middel', tip: '', verkooptijd: '', keywords: [] }, partij: null,
   toelichting: 'Op basis van 2 vraagprijzen en 1 verkocht item.', aandachtspunten: ['Controleer iCloud-slot'] };
@@ -47,6 +48,7 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
           { type: 'server_tool_use', id: 'srv_2', name: 'web_search', input: { query: 'iPhone 13 128GB marktplaats' } },
           { type: 'web_search_tool_result', tool_use_id: 'srv_2', content: [
             { type: 'web_search_result', url: 'https://www.ebay.nl/itm/1234567890', title: 'iPhone 13 eBay', encrypted_content: 'x', page_age: null },
+            { type: 'web_search_result', url: 'https://www.ebay.nl/itm/2222222222', title: 'iPhone 13 zwart eBay', encrypted_content: 'x', page_age: null },
             { type: 'web_search_result', url: 'https://www.coolblue.nl/product/123/iphone-13.html', title: 'Coolblue iPhone 13', encrypted_content: 'y', page_age: null } ] } ];
       } else {
         content = [
@@ -168,6 +170,13 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   check('Verkoopkosten tellen mee in marge', Math.abs(k2.kosten.marge - 158.635) < 1e-9, k2.kosten.marge);
   check('Marge 26% < 30% → Twijfel', k2.advies === 'twijfel', k2.advies);
   check('Max bod bij 30% en €10: floor((420-10-3,025)/1,4278) = 285', k2.maxBod === 285, k2.maxBod);
+
+  // Fase 3: verzending, reparatie en platformkosten tellen mee
+  await page.evaluate(() => { bewaarInst({ doelmarge: 0.30, verkoopkosten: 10, verzend: 15, reparatie: 20, platform: 0.1, model: 'claude-sonnet-5-5' }); herberekenKosten(kavels[0]); });
+  const k2b = await page.evaluate(() => ({ vk: kavels[0].kosten.verkoopkosten, max: kavels[0].maxBod, verw: Math.floor(bodVoorTotaal(600 * 0.7 - 105, tariefVan(kavels[0]))) }));
+  check('Verzending, reparatie en 10% platformkosten: €105 verkoopkosten', k2b.vk === 105, k2b);
+  check('Max bod houdt rekening met alle verkoopkosten', k2b.max === k2b.verw && k2b.max < 285, k2b);
+  await page.evaluate(() => { bewaarInst({ doelmarge: 0.30, verkoopkosten: 10, model: 'claude-sonnet-5-5' }); herberekenKosten(kavels[0]); });
 
   // ── 4. Kosten van één kavel aanpassen via de dialoog ──
   await page.waitForFunction(() => !document.getElementById('modal').classList.contains('open'));
