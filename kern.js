@@ -758,6 +758,11 @@
     return uit;
   }
   function chipNaam(c) { return c.replace(/^m(\d)(pro|max|ultra)?$/, function (x, n, v) { return 'M' + n + (v ? ' ' + v[0].toUpperCase() + v.slice(1) : ''); }); }
+  // Een typenummer dat het product eenduidig aanwijst: letters en cijfers door elkaar (DCD791, QE55Q60B) of een kaal setnummer van 5 of 6 cijfers (LEGO 75192)
+  function isTypecode(x) { return (/^[a-z]*[a-z]\d+[a-z0-9]*$|^\d+[a-z]+\d[a-z0-9]*$/.test(x) && (x.match(/[a-z]/g) || []).length >= 2 && (x.match(/\d/g) || []).length >= 3 && x.length >= 5) || /^\d{5,6}$/.test(x); }
+  // Maat- en vermogensgegevens (18v, 5ah, 100x58x201, 180x90, 65cm) wijzen zelf geen product aan; opslag (128gb) wel een uitvoering, die blijft dus gewoon een eis
+  function isSpecMaat(x) { return /^\d+(v|w|ah|wh|mah|hz|l|cm|mm|kg)$/.test(x) || /^\d+(x\d+)+(cm|mm|m)?$/.test(x); }
+  var LIJNWOORDEN = ['xr']; // marketinglijn bij een typenummer (DeWalt DCD791 XR); telt niet als andere uitvoering als het typenummer klopt
   function matchEisen(pagina, product, extra) {
     var paginaVelden = !!(pagina && (pagina.merk || pagina.model || pagina.variant));
     // Heeft de kavelpagina geen merk, model of uitvoering opgeleverd, dan toetsen we op de productnaam (titel of zoekterm)
@@ -769,18 +774,22 @@
     return {
       merk: merk.length >= 2 ? merk : null,
       nummers: w.filter(function (x) { return /\d/.test(x) && x.length >= 2 && !(jaar && Number(x) === jaar); }),
+      codes: w.filter(function (x) { return isTypecode(x) && !(jaar && Number(x) === jaar); }),
       varianten: w.filter(function (x) { return VARIANT_WOORDEN.indexOf(x) !== -1; }),
       jaar: jaar,
       chip: chipsVan(tekst)[0] || null
     };
   }
+  function identNummers(e) { return e.nummers.filter(function (x) { return !isSpecMaat(x); }); }
   // { past: true | false | null (niet te toetsen), reden }
   function toetsEisen(titel, e) {
-    if (!e.merk && !e.nummers.length && !e.varianten.length && !e.jaar) return { past: null, reden: '' };
+    if (!e.merk && !identNummers(e).length && !e.varianten.length && !e.jaar) return { past: null, reden: '' };
     var norm = alfaNum(titel), w = woorden(titel);
+    // Staat het typenummer van het kavel in de titel, dan zijn de maat-/vermogensgegevens en de marketinglijn geen reden tot afkeuring
+    var codeKlopt = !!(e.codes && e.codes.length && e.codes.some(function (c) { return norm.indexOf(c) !== -1; }));
     // Veel titels laten het merk weg ("iPhone 13" zonder "Apple"); het merk eisen we dus alleen als er geen typenummer is om op te toetsen
     if (e.merk && !e.nummers.length && norm.indexOf(e.merk) === -1) return { past: false, reden: 'de titel noemt het merk "' + e.merk + '" niet' };
-    for (var i = 0; i < e.nummers.length; i++) if (norm.indexOf(e.nummers[i]) === -1) return { past: false, reden: 'de titel mist "' + e.nummers[i] + '"' };
+    for (var i = 0; i < e.nummers.length; i++) if (!(codeKlopt && isSpecMaat(e.nummers[i])) && norm.indexOf(e.nummers[i]) === -1) return { past: false, reden: 'de titel mist "' + e.nummers[i] + '"' };
     if (e.chip) {
       // Elke andere chip in de titel (of een titel met meerdere chips) is geen eerlijke vergelijking
       var chips = chipsVan(titel);
@@ -788,6 +797,7 @@
     }
     for (var j = 0; j < VARIANT_WOORDEN.length; j++) {
       var v = VARIANT_WOORDEN[j], inTitel = w.indexOf(v) !== -1, eis = e.varianten.indexOf(v) !== -1;
+      if (codeKlopt && LIJNWOORDEN.indexOf(v) !== -1) continue;
       if (inTitel !== eis && (eis || inTitel)) return { past: false, reden: eis ? 'de titel mist "' + v + '"' : 'de titel noemt "' + v + '", het kavel niet' };
     }
     if (e.jaar) {
@@ -878,7 +888,7 @@
     var mp = prijzen && prijzen.marktplaats;
     var ads = ((prijzen && prijzen.tweedehands) || []).filter(function (a) { return a && a.prijs > 0; });
     var e = matchEisen(pagina, product, extra);
-    var testbaar = !!(e.merk || e.nummers.length || e.varianten.length || e.jaar);
+    var testbaar = !!(e.merk || identNummers(e).length || e.varianten.length || e.jaar);
     var ctx = kavelContext(pagina, product, extra);
     ads.forEach(function (a) {
       var t = toetsEisen(a.titel, e);
@@ -948,7 +958,7 @@
       var ratioW = pp.length >= 2 && Math.min.apply(null, pp) > 0 ? Math.max.apply(null, pp) / Math.min.apply(null, pp) : 1;
       if (ratioW > 3) weiger = 'De ' + n + ' passende advertenties lopen te ver uiteen in prijs (hoogste €' + Math.round(Math.max.apply(null, pp)) + ', laagste €' + Math.round(Math.min.apply(null, pp)) + '): dat wijst op verschillen in staat of uitvoering die we niet kunnen controleren.';
       else if (mp && mp.gemiddeld > 0 && ref && (mp.gemiddeld > ref * 1.5 || mp.gemiddeld < ref * 0.5)) weiger = 'De verwachte verkoopprijs (€' + Math.round(mp.gemiddeld) + ') wordt niet gedragen door de passende advertenties (mediaan €' + Math.round(ref) + ').';
-      else if (!testbaar && n < 5) weiger = 'Het product is te algemeen beschreven (geen merk, modelnummer of uitvoering) om advertenties te kunnen toetsen. Dan zijn minstens 5 passende advertenties nodig; er zijn er ' + n + '.';
+      else if (!testbaar && n < 5) weiger = 'Het product is te algemeen beschreven (geen merk, typenummer of uitvoering; alleen afmetingen of vermogen zijn niet genoeg) om advertenties te kunnen toetsen. Dan zijn minstens 5 passende advertenties nodig; er zijn er ' + n + '.';
     }
     var begrensd = n < MIN_PASSEND || !live || !!weiger;
     if (begrensd && score > 24) { f.push({ naam: 'Begrenzing', punten: 0, max: 0, tekst: (weiger ? weiger : 'Minder dan ' + MIN_PASSEND + ' passende advertenties' + (live ? '' : ' of niet live gezocht')) + ' De score is begrensd op 24 (was ' + score + ') en er is geen advies.' }); score = 24; }
@@ -1126,6 +1136,6 @@
     normKenteken: normKenteken, kentekenMetStreepjes: kentekenMetStreepjes, vindKenteken: vindKenteken, normRdw: normRdw, rdwOpzoeken: rdwOpzoeken,
     apiFout: apiFout, isToolFout: isToolFout, vraagClaude: vraagClaude,
     leesKavelpagina: leesKavelpagina, zoekPrijzen: zoekPrijzen, schatPrijzen: schatPrijzen, normPrijzen: normPrijzen,
-    bepaalProduct: bepaalProduct, berekenBetrouwbaarheid: berekenBetrouwbaarheid, defectWoord: defectWoord, partijWoord: partijWoord, chipsVan: chipsVan, toetsEisen: toetsEisen, matchEisen: matchEisen, bepaalHerkenning: bepaalHerkenning, analyseer: analyseer, defectWaarschuwing: defectWaarschuwing
+    bepaalProduct: bepaalProduct, berekenBetrouwbaarheid: berekenBetrouwbaarheid, defectWoord: defectWoord, isTypecode: isTypecode, isSpecMaat: isSpecMaat, partijWoord: partijWoord, chipsVan: chipsVan, toetsEisen: toetsEisen, matchEisen: matchEisen, bepaalHerkenning: bepaalHerkenning, analyseer: analyseer, defectWaarschuwing: defectWaarschuwing
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
