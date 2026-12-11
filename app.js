@@ -96,7 +96,7 @@ function toggleTheme() {
 
 // Modal & toast
 var modalActies = [];
-// Een venster met ingevulde velden sluit niet door ernaast te klikken of Escape te drukken: zo raak je geen geplakte links of cijfers kwijt.
+// Een venster sluit nooit door ernaast te klikken, alleen met een knop. Escape sluit alleen een venster zonder ingevulde velden.
 var modalVuil = false;
 function modalMagVanzelfSluiten() { return !modalVuil && !(typeof batchBezig !== 'undefined' && batchBezig); }
 function sluitModalBuiten() {

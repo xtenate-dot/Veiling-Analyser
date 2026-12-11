@@ -237,7 +237,9 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   check('Knop Sluiten sluit het venster wel', !(await page.evaluate(() => document.getElementById('modal').classList.contains('open'))));
   await page.evaluate(() => openBatch());
   await page.mouse.click(5, 5);
-  check('Leeg venster sluit nog gewoon door ernaast te klikken', !(await page.evaluate(() => document.getElementById('modal').classList.contains('open'))));
+  check('Ook een leeg venster sluit niet door ernaast te klikken', await page.evaluate(() => document.getElementById('modal').classList.contains('open')));
+  await page.click('#modal-actions .btn-secondary');
+  check('Het venster sluit wel met de knop', !(await page.evaluate(() => document.getElementById('modal').classList.contains('open'))));
   // Laatst geplakte lijst blijft bewaard en kan gewist worden
   await page.evaluate(() => openBatch());
   await page.fill('#batch-links', 'https://www.testveiling.nl/kavel/11\nhttps://www.testveiling.nl/kavel/12');
