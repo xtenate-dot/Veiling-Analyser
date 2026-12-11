@@ -96,9 +96,19 @@ function toggleTheme() {
 
 // Modal & toast
 var modalActies = [];
+// Een venster met ingevulde velden sluit niet door ernaast te klikken of Escape te drukken: zo raak je geen geplakte links of cijfers kwijt.
+var modalVuil = false;
+function modalMagVanzelfSluiten() { return !modalVuil && !(typeof batchBezig !== 'undefined' && batchBezig); }
+function sluitModalBuiten() {
+  if (modalMagVanzelfSluiten()) { closeModal(); return; }
+  toast('Het venster blijft open, zodat je invoer niet verloren gaat. Gebruik de knop Sluiten of Annuleren om te stoppen.');
+}
 function openModal(titel, bodyHtml, acties) {
+  modalVuil = false;
   document.getElementById('modal-title').textContent = titel;
   document.getElementById('modal-body').innerHTML = bodyHtml;
+  var mb = document.getElementById('modal-body');
+  mb.oninput = mb.onchange = function() { modalVuil = true; };
   var box = document.getElementById('modal-actions');
   box.innerHTML = '';
   modalActies = acties || [];
@@ -113,14 +123,14 @@ function openModal(titel, bodyHtml, acties) {
   var focusEl = document.querySelector('#modal-body input') || box.lastChild;
   if (focusEl) setTimeout(function() { focusEl.focus(); }, 30);
 }
-function closeModal() { document.getElementById('modal').classList.remove('open'); }
+function closeModal() { modalVuil = false; document.getElementById('modal').classList.remove('open'); }
 function bevestig(titel, tekst, label, gevaar, fn) {
   openModal(titel, esc(tekst), [
     { label: 'Annuleren', cls: 'btn-secondary' },
     { label: label, cls: gevaar ? 'btn-danger' : 'btn-primary', fn: fn }
   ]);
 }
-document.addEventListener('keydown', function(e) { if (e.key === 'Escape') closeModal(); });
+document.addEventListener('keydown', function(e) { if (e.key === 'Escape') sluitModalBuiten(); });
 
 function toast(msg, actie, fout) {
   var box = document.getElementById('toasts');

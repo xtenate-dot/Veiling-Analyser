@@ -209,6 +209,19 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   await page.click('#modal-actions .btn-primary');
   check('Instellingen opslaan via venster (25%)', await page.evaluate(() => getInst().doelmarge) === 0.25);
   await page.evaluate(() => closeModal());
+  // Venster met geplakte links mag niet sluiten door ernaast te klikken of Escape
+  await page.evaluate(() => openBatch());
+  await page.fill('#batch-links', 'https://www.testveiling.nl/kavel/1\nhttps://www.testveiling.nl/kavel/2');
+  await page.mouse.click(5, 5);
+  check('Venster blijft open na klik ernaast (met ingevulde links)', await page.evaluate(() => document.getElementById('modal').classList.contains('open')));
+  await page.keyboard.press('Escape');
+  check('Venster blijft open na Escape (met ingevulde links)', await page.evaluate(() => document.getElementById('modal').classList.contains('open')));
+  check('Geplakte links zijn nog aanwezig', (await page.inputValue('#batch-links')).split('\n').length === 2);
+  await page.click('#modal-actions .btn-secondary');
+  check('Knop Sluiten sluit het venster wel', !(await page.evaluate(() => document.getElementById('modal').classList.contains('open'))));
+  await page.evaluate(() => openBatch());
+  await page.mouse.click(5, 5);
+  check('Leeg venster sluit nog gewoon door ernaast te klikken', !(await page.evaluate(() => document.getElementById('modal').classList.contains('open'))));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => { toonAnalyseResultaat(kavels.find(k => k.url.indexOf('testveiling') !== -1)); });
   const breed = await page.evaluate(() => document.documentElement.scrollWidth);

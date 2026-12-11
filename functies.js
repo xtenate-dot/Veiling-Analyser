@@ -164,7 +164,7 @@ async function startBatch() {
       if (e.status === 402 || e.code === 'budget') { limiet = e.status === 402; toonMsg('batch-err', vriendelijkeFout(e)); break; }
     }
   }
-  batchBezig = false;
+  batchBezig = false; modalVuil = false;
   if (knop) {
     knop.disabled = false;
     var kopen = limiet && account && account.kan_betalen;
