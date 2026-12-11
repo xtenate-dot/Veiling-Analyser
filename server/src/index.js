@@ -46,7 +46,7 @@ async function tegoedErbij(env, id, n) {
 
 // ── HTTP-hulpjes ─────────────────────────────────────────────────────────────
 class Fout extends Error {
-  constructor(status, code, bericht) { super(bericht); this.status = status; this.code = code; }
+  constructor(status, code, bericht, extra) { super(bericht); this.status = status; this.code = code; this.extra = extra; }
 }
 function corsHeaders(request, env) {
   const origin = request.headers.get('Origin') || '';
@@ -119,10 +119,20 @@ async function verbruikDezeMaand(env, gebruikerId) {
 // ── Limieten tegen misbruik ──────────────────────────────────────────────────
 // Telt pogingen per sleutel (bijv. "herstel:jan@x.nl" of "ip-reg:1.2.3.4") in de tabel pogingen.
 // Sleutels met een voorvoegsel botsen niet met de gewone inlogpogingen (die gebruiken het kale adres).
+// Moment (in ms sinds 1970) waarop weer ruimte is: zodra de oudste van de laatste `max` pogingen uit het venster valt
+async function vrijOm(env, sleutel, max, vensterMs) {
+  try {
+    const r = await env.DB.prepare('SELECT tijd FROM pogingen WHERE email = ? AND tijd > ? ORDER BY tijd DESC LIMIT ?').bind(sleutel, Date.now() - vensterMs, max).all();
+    const rijen = (r && r.results) || [];
+    return rijen.length >= max ? rijen[max - 1].tijd + vensterMs : null;
+  } catch (e) { return null; }
+}
+// Aantal seconden dat de klant nog moet wachten (relatief, zodat een afwijkende klok op het apparaat niet uitmaakt)
+function wachtExtra(tot) { return tot ? { wacht_tot: tot, wacht_sec: Math.max(1, Math.ceil((tot - Date.now()) / 1000)) } : undefined; }
 async function limiet(env, sleutel, max, vensterMs, bericht) {
   const nu = Date.now();
   const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM pogingen WHERE email = ? AND tijd > ?').bind(sleutel, nu - vensterMs).first();
-  if (r && r.n >= max) throw new Fout(429, 'te_vaak', bericht);
+  if (r && r.n >= max) { const tot = await vrijOm(env, sleutel, max, vensterMs); throw new Fout(429, 'te_vaak', bericht, wachtExtra(tot)); }
   await env.DB.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').bind(sleutel, nu).run();
 }
 // IPv6 per /64 (één aansluiting heeft er vaak duizenden), IPv4 per adres
@@ -837,7 +847,11 @@ async function analyse(request, env) {
   if (lopend && lopend.n >= 2) throw new Fout(429, 'tegelijk', 'Er lopen al twee analyses tegelijk. Wacht tot een ervan klaar is.');
   // Mislukt er bij deze klant kort achter elkaar iets, dan niet blijven proberen (dat kost geld en helpt niet)
   const mislukt = await env.DB.prepare('SELECT COUNT(*) AS n FROM pogingen WHERE email = ? AND tijd > ?').bind('mislukt:' + g.id, Date.now() - 1800000).first();
-  if (mislukt && mislukt.n >= 3) throw new Fout(429, 'even_wachten', 'Er gingen net een paar analyses mis. Probeer het over een kwartier opnieuw. Je tegoed is niet gebruikt. Lukt het daarna nog niet, mail ons dan via info@veilinganalyser.nl.');
+  if (mislukt && mislukt.n >= 3) {
+    const tot = await vrijOm(env, 'mislukt:' + g.id, 3, 1800000);
+    const min = tot ? Math.max(1, Math.ceil((tot - Date.now()) / 60000)) : null;
+    throw new Fout(429, 'even_wachten', 'Er gingen net een paar analyses mis' + (min ? '. Probeer het over ongeveer ' + min + (min === 1 ? ' minuut' : ' minuten') + ' opnieuw' : '. Probeer het later opnieuw') + '. Je tegoed is niet gebruikt. Lukt het daarna nog niet, mail ons dan via info@veilinganalyser.nl.', wachtExtra(tot));
+  }
   // Gaat het bij veel klanten tegelijk mis (storing), dan alle analyses even stilleggen
   const storing = await env.DB.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = 'fout-analyse' AND tijd > ?").bind(Date.now() - 900000).first();
   if (storing && storing.n >= 15) throw new Fout(503, 'storing', 'Er is op dit moment een storing bij de analyses. We zijn ermee bezig; probeer het over een kwartier opnieuw. Je tegoed is niet gebruikt.');
@@ -1132,7 +1146,7 @@ export async function verwerk(request, env) {
     await zorgVoorSchema(env);
     resp = await route(request, env);
   } catch (e) {
-    if (e instanceof Fout) resp = json({ fout: e.message, code: e.code }, e.status);
+    if (e instanceof Fout) resp = json(Object.assign({ fout: e.message, code: e.code }, e.extra || {}), e.status);
     else {
       console.error(e && e.stack || e);
       if (pad === '/api/analyse') await telFout(env, (e && e.message) + (e && e.detail ? ' | ' + e.detail : ''));
