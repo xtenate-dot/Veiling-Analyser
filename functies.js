@@ -130,6 +130,20 @@ function openBatch() {
     { label: 'Sluiten', cls: 'btn-secondary' },
     { label: 'Start', cls: 'btn-primary', keepOpen: true, fn: startBatch }
   ]);
+  // De laatst geplakte lijst blijft op dit apparaat bewaard, zodat je hem niet opnieuw hoeft te plakken
+  var ta = document.getElementById('batch-links');
+  var laatst = ''; try { laatst = localStorage.getItem('va_batch_laatst') || ''; } catch (e) {}
+  if (laatst) {
+    ta.value = laatst;
+    var links = batchLinks(laatst);
+    var al = links.filter(function(u) { return kavels.some(function(k) { return k.url === u; }); }).length;
+    var hint = document.createElement('div');
+    hint.className = 'help'; hint.style.margin = '8px 0 0';
+    hint.innerHTML = 'Je laatst geplakte lijst staat hier weer (' + links.length + (links.length === 1 ? ' link' : ' links') + (al ? ', ' + al + ' al in je overzicht; opnieuw starten telt als nieuwe analyse' : '') + '). <button type="button" class="linkje" id="batch-wis">Lijst wissen</button>';
+    ta.parentNode.insertBefore(hint, ta.nextSibling);
+    document.getElementById('batch-wis').onclick = function() { ta.value = ''; hint.remove(); try { localStorage.removeItem('va_batch_laatst'); } catch (e) {} ta.focus(); };
+  }
+  ta.addEventListener('input', function() { try { localStorage.setItem('va_batch_laatst', ta.value); } catch (e) {} });
 }
 function batchLinks(tekst) {
   var gezien = {};
@@ -144,9 +158,10 @@ async function startBatch() {
   batchBezig = true;
   var knop = document.querySelector('#modal-actions .btn-primary'); if (knop) knop.disabled = true;
   document.getElementById('batch-links').style.display = 'none';
+  var hintEl = document.getElementById('batch-wis'); if (hintEl && hintEl.parentNode) hintEl.parentNode.style.display = 'none';
   var box = document.getElementById('batch-lijst');
   box.innerHTML = links.map(function(u, i) { return '<div class="batch-rij" id="br-' + i + '"><span class="spinner" style="visibility:hidden"></span><span class="bu">' + esc(u) + '</span><span class="bs">Wacht</span></div>'; }).join('');
-  var ok = 0, mis = 0, limiet = false;
+  var ok = 0, mis = 0, limiet = false, opRij = 0, gestopt = false;
   for (var i = 0; i < links.length; i++) {
     var rij = document.getElementById('br-' + i);
     if (rij) { rij.querySelector('.spinner').style.visibility = 'visible'; rij.querySelector('.bs').textContent = 'Bezig…'; }
@@ -159,11 +174,19 @@ async function startBatch() {
       ok++;
       if (rij) { rij.querySelector('.spinner').remove(); rij.querySelector('.bs').innerHTML = '<span class="pill pill-' + adviesInfo(k.advies).key + '">' + adviesInfo(k.advies).label + '</span>'; rij.querySelector('.bu').textContent = k.titel || url; }
     } catch (e) {
-      mis++;
-      if (rij) { rij.querySelector('.spinner').remove(); rij.querySelector('.bs').textContent = 'Mislukt'; rij.title = vriendelijkeFout(e); }
-      if (e.status === 402 || e.code === 'budget') { limiet = e.status === 402; toonMsg('batch-err', vriendelijkeFout(e)); break; }
+      mis++; opRij++;
+      if (rij) {
+        rij.querySelector('.spinner').remove(); rij.querySelector('.bs').textContent = 'Mislukt'; rij.title = vriendelijkeFout(e);
+        var reden = document.createElement('div'); reden.className = 'batch-reden'; reden.textContent = vriendelijkeFout(e); rij.parentNode.insertBefore(reden, rij.nextSibling);
+      }
+      if (e.status === 402 || e.code === 'budget') { limiet = e.status === 402; toonFout('batch-err', e); gestopt = true; break; }
+      // Wachten of drie mislukkingen achter elkaar: doorgaan heeft geen zin en kost alleen tegoed
+      if (e.code === 'even_wachten' || e.code === 'te_vaak' || e.code === 'storing' || opRij >= 3) { toonFout('batch-err', e); gestopt = true; break; }
+      continue;
     }
+    opRij = 0;
   }
+  if (gestopt) for (var j = 0; j < links.length; j++) { var r2 = document.getElementById('br-' + j); if (r2 && r2.querySelector('.bs') && r2.querySelector('.bs').textContent === 'Wacht') { var sp = r2.querySelector('.spinner'); if (sp) sp.remove(); r2.querySelector('.bs').textContent = 'Niet gestart'; } }
   batchBezig = false; modalVuil = false;
   if (knop) {
     knop.disabled = false;

@@ -619,6 +619,7 @@ const aiVoor = aanroepen.filter(a => a.url.startsWith('https://api.anthropic.com
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/5104', hergebruik: false }, tkH);
 check('Na 3 mislukte analyses in een half uur: even wachten, geen nieuwe AI-kosten', r.status === 429 && r.data.code === 'even_wachten' && aanroepen.filter(a => a.url.startsWith('https://api.anthropic.com/')).length === aiVoor, r.data);
 
+check('Wachtmelding bevat resterende tijd (ruim 25 en hooguit 30 minuten) en noemt die in de tekst', r.data.wacht_sec > 25 * 60 && r.data.wacht_sec <= 30 * 60 && /over ongeveer \d+ minuten/.test(r.data.fout) && r.data.wacht_tot > Date.now(), { sec: r.data.wacht_sec, fout: r.data.fout });
 
 // ── Fase 3: tegoed bij onvoldoende of een fout ──
 {

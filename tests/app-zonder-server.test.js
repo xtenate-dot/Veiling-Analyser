@@ -238,6 +238,21 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   await page.evaluate(() => openBatch());
   await page.mouse.click(5, 5);
   check('Leeg venster sluit nog gewoon door ernaast te klikken', !(await page.evaluate(() => document.getElementById('modal').classList.contains('open'))));
+  // Laatst geplakte lijst blijft bewaard en kan gewist worden
+  await page.evaluate(() => openBatch());
+  await page.fill('#batch-links', 'https://www.testveiling.nl/kavel/11\nhttps://www.testveiling.nl/kavel/12');
+  await page.click('#modal-actions .btn-secondary');
+  await page.evaluate(() => openBatch());
+  check('Laatst geplakte lijst staat er weer', (await page.inputValue('#batch-links')).split('\n').length === 2 && /2 links/.test(await page.textContent('#modal-body')));
+  await page.click('#batch-wis');
+  check('Lijst wissen leegt het veld en de bewaarde lijst', (await page.inputValue('#batch-links')) === '' && await page.evaluate(() => localStorage.getItem('va_batch_laatst')) === null);
+  await page.evaluate(() => closeModal());
+  // Wachttimer bij een melding van de server
+  await page.evaluate(() => { var e = new Error('Er gingen net een paar analyses mis. Probeer het over ongeveer 2 minuten opnieuw.'); e.serverFout = true; e.wachtTot = Date.now() + 90000; toonFout('analyse-err', e); });
+  const timerTxt = await page.textContent('#analyse-err');
+  check('Wachttimer toont resterende tijd', /Je kunt over 1:\d\d weer analyseren/.test(timerTxt), timerTxt);
+  await page.waitForTimeout(1300);
+  check('Wachttimer telt af', /Je kunt over 1:[0-2]\d weer analyseren/.test(await page.textContent('#analyse-err')));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => { toonAnalyseResultaat(kavels.find(k => k.url.indexOf('testveiling') !== -1)); });
   const breed = await page.evaluate(() => document.documentElement.scrollWidth);

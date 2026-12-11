@@ -26,6 +26,7 @@ async function apiCall(pad, opt) {
   if (!r.ok) {
     var err = new Error((data && data.fout) || 'Er ging iets mis (foutcode ' + r.status + ').');
     err.serverFout = true; err.code = data && data.code; err.status = r.status;
+    if (data && data.wacht_sec > 0) err.wachtTot = Date.now() + data.wacht_sec * 1000;
     if (r.status === 401 && pad !== '/api/inloggen') { zetSessie(''); account = null; werkAccountBij(); }
     throw err;
   }
@@ -340,6 +341,7 @@ async function verwijderAccount() {
   try {
     await apiCall('/api/account-verwijderen', { method: 'POST', body: { wachtwoord: ww } });
     zetSessie(''); account = null; syncStand = {}; bewaarSyncStand(); werkAccountBij(); closeModal();
+    try { localStorage.removeItem('va_batch_laatst'); } catch (e2) {}
     toast('Je account is verwijderd.');
   } catch (e) { toonMsg('vw-err', e.message); }
   finally { verwijderBezig = false; }
@@ -347,7 +349,7 @@ async function verwijderAccount() {
 async function uitloggen() {
   // Meldingen van dit account horen niet meer op dit apparaat te komen
   try { var ab = await huidigAbonnement(); if (ab) { await apiCall('/api/push-uit', { method: 'POST', body: { endpoint: ab.endpoint } }); await ab.unsubscribe(); } } catch (e) {}
-  try { localStorage.removeItem('va_agenda_url'); localStorage.removeItem('va_meldingen'); } catch (e) {}
+  try { localStorage.removeItem('va_agenda_url'); localStorage.removeItem('va_meldingen'); localStorage.removeItem('va_batch_laatst'); } catch (e) {}
   try { await apiCall('/api/uitloggen', { method: 'POST' }); } catch (e) {}
   zetSessie(''); account = null; syncStand = {}; bewaarSyncStand(); werkAccountBij();
   toast('Uitgelogd. Je kavels blijven op dit apparaat staan.');

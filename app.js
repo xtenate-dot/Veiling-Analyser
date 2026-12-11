@@ -154,6 +154,26 @@ function toonMsg(id, msg) {
   el.style.display = 'flex';
   el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
+// Foutmelding met, als de server zegt hoe lang het duurt, een lopende teller tot je weer kunt analyseren
+var wachtTimerId = null;
+function tijdTxt(ms) { var s = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(s / 60); s = s % 60; return m + ':' + (s < 10 ? '0' : '') + s; }
+function toonFout(id, e) {
+  toonMsg(id, vriendelijkeFout(e));
+  if (wachtTimerId) { clearInterval(wachtTimerId); wachtTimerId = null; }
+  if (!e || !(e.wachtTot > Date.now())) return;
+  var span = document.getElementById(id).lastChild;
+  span.appendChild(document.createElement('br'));
+  var t = document.createElement('strong'); t.className = 'wacht-timer'; span.appendChild(t);
+  var tik = function() {
+    var rest = e.wachtTot - Date.now();
+    if (!document.body.contains(t) || rest <= 0) {
+      if (document.body.contains(t)) t.textContent = 'Je kunt het nu opnieuw proberen.';
+      clearInterval(wachtTimerId); wachtTimerId = null; return;
+    }
+    t.textContent = 'Je kunt over ' + tijdTxt(rest) + ' weer analyseren.';
+  };
+  tik(); wachtTimerId = setInterval(tik, 1000);
+}
 function vriendelijkeFout(e) {
   if (e && (e.serverFout || e.geenPrijzen)) return e.message;
   var m = (e && e.message) ? e.message : '';
@@ -1191,7 +1211,7 @@ async function analyseer() {
   } catch (e) {
     console.error('Analyse fout:', e);
     setFase('invoer');
-    toonMsg('analyse-err', vriendelijkeFout(e));
+    toonFout('analyse-err', e);
     if (e.status === 402) setTimeout(toonAccount, 400);
     if (e.code === 'niet_geverifieerd') setTimeout(function() { vraagCode(); }, 300);
   } finally {
