@@ -536,5 +536,21 @@ t('Linksoort: losse advertentie of zoekpagina', () => {
   assert.strictEqual(K.linkSoort('https://www.ebay.nl/itm/12345'), 'advertentie');
   assert.strictEqual(K.linkSoort('https://www.ebay.nl/sch/i.html?_nkw=x'), 'zoekpagina');
 });
+t('Oude advertenties tellen minder zwaar mee (gewogen mediaan)', () => {
+  const nu = Date.parse('2026-12-19');
+  assert.strictEqual(K.leeftijdGewicht('2026-12-01', nu), 1);
+  assert.strictEqual(K.leeftijdGewicht('2026-10-01', nu), 0.5);
+  assert.strictEqual(K.leeftijdGewicht('2026-07-13', nu), 0.25);
+  assert.strictEqual(K.leeftijdGewicht(null, nu), 1);
+  assert.strictEqual(K.gewogenMediaan([{ prijs: 100, w: 1 }, { prijs: 200, w: 1 }]), 150);
+  // Een dure, oude advertentie trekt de mediaan minder omhoog
+  assert.strictEqual(K.gewogenMediaan([{ prijs: 100, w: 1 }, { prijs: 120, w: 1 }, { prijs: 300, w: 1 }]), 120);
+  assert.ok(K.gewogenMediaan([{ prijs: 100, w: 1 }, { prijs: 120, w: 1 }, { prijs: 300, w: 0.25 }, { prijs: 310, w: 0.25 }]) <= 120);
+  // Resultaat van de betrouwbaarheidsberekening noemt het aantal oude advertenties
+  const ads = [['iPhone 13 128GB blauw', 200, '2026-12-10'], ['iPhone 13 128GB zwart', 210, '2026-12-11'], ['iPhone 13 128GB rood', 220, '2026-12-12'], ['iPhone 13 128GB wit', 400, '2026-08-01']].map(a => ({ titel: a[0], prijs: a[1], datum: a[2], soort: 'vraagprijs', platform: 'Marktplaats', url: 'https://www.marktplaats.nl/v/x/m' + a[1], bevestigd: true }));
+  const r = K.berekenBetrouwbaarheid({ tweedehands: ads, marktplaats: { gemiddeld: 215, vertrouwen: 'middel' }, live: true, opgehaald_op: nu }, {}, 'Apple iPhone 13 128GB', '', nu);
+  assert.strictEqual(r.oude_advertenties, 1);
+  assert.ok(r.mediaan_gewogen > 0 && r.mediaan_gewogen <= 220, r.mediaan_gewogen);
+});
 console.log(n + ' tests ok');
 

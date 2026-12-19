@@ -1711,6 +1711,8 @@ function toonAnalyseResultaat(d, behoudScroll) {
       });
       h += '</tbody></table>';
       if (pr.mediaan_advertenties) h += '<div class="help">Mediaan van deze advertenties: ' + fmt(pr.mediaan_advertenties) + '. Vraagprijzen liggen meestal hoger dan wat er echt betaald wordt.</div>';
+      var bg = pr.betrouwbaarheid || {};
+      if (bg.oude_advertenties && bg.mediaan_gewogen && pr.mediaan_advertenties && Math.abs(bg.mediaan_gewogen - pr.mediaan_advertenties) >= 1) h += '<div class="help">' + bg.oude_advertenties + (bg.oude_advertenties === 1 ? ' advertentie staat' : ' advertenties staan') + ' al meer dan 60 dagen online en tel' + (bg.oude_advertenties === 1 ? 't' : 'len') + ' minder zwaar mee (waarschijnlijk te duur). Gewogen mediaan: ' + fmt(bg.mediaan_gewogen) + '.</div>';
     }
     var zl = K.marktplaatsLinks(d.zoekterm || pr.productnaam || d.titel);
     if (zl) h += '<div class="zelf-kijken"><span>Zelf kijken:</span><a class="btn btn-secondary btn-sm" href="' + esc(zl.marktplaats) + '" target="_blank" rel="noopener">' + ic('external') + 'Marktplaats</a><a class="btn btn-secondary btn-sm" href="' + esc(zl.tweedehands) + '" target="_blank" rel="noopener">' + ic('external') + '2dehands</a></div>';

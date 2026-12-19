@@ -501,6 +501,7 @@
     'Regels:\n' +
     '- Eerlijkheid gaat voor alles. Gebruik alleen advertenties van exact hetzelfde product (zelfde model, variant, opslag, maat, generatie) in een vergelijkbare staat. Laat "gezocht", accessoires, onderdelen, bundels en uitschieters weg. Defecte exemplaren alleen als het kavel zelf defect is.\n' +
     '- Is het kavel defect of beschadigd? Dan zijn marktplaats.laag/gemiddeld/hoog de verkoopprijzen van een exemplaar in DIE staat (defect of voor onderdelen), en zet je in marktplaats.werkend_gemiddeld de verkoopprijs van een werkend exemplaar. Is het kavel niet defect, dan is werkend_gemiddeld null. Vond je geen defecte exemplaren, dan is het verschil een schatting: zeg dat in de toelichting en noem wat je aannam (soort gebrek, reparatiekosten).\n' +
+    '- Een advertentie die al meer dan 60 dagen online staat (let op de datum) is waarschijnlijk te duur gevraagd: laat die minder zwaar meetellen in je schatting.\n' +
     '- Vraagprijzen op Marktplaats en 2dehands zijn geen verkoopprijzen; er wordt meestal lager verkocht. Verkochte eBay-items zijn de beste aanwijzing voor wat er echt betaald wordt.\n' +
     '- tweedehands: maximaal 12 advertenties die je echt hebt gezien, met de exacte URL. Geef bij voorkeur de URL van de losse advertentie (bij Marktplaats en 2dehands staat daar /a/ of /v/ in, bij eBay /itm/); staat die niet in het zoekresultaat, geef dan de URL van de zoekpagina waar je de prijs zag. Verzin nooit URL\'s of prijzen. Geen URL: url null. datum: de datum van de advertentie of verkoop (JJJJ-MM-DD) alleen als die in het zoekresultaat staat, anders null.\n' +
     '- marktplaats.laag / gemiddeld / hoog: realistische VERKOOPprijzen in NL/BE voor één exemplaar in de staat van het kavel. gemiddeld = waarvoor het binnen een paar weken verkoopt.\n' +
@@ -951,6 +952,25 @@
     var s = a.slice().sort(function (x, y) { return x - y; }), n = s.length;
     return n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
   }
+  // Hoe zwaar een vraagprijs meetelt naar leeftijd van de advertentie: wat al lang online staat, is waarschijnlijk te duur.
+  // Zonder bekende datum telt een advertentie volledig mee (we weten het niet).
+  function leeftijdGewicht(datum, nu) {
+    var t = datum ? Date.parse(datum) : NaN;
+    if (isNaN(t)) return 1;
+    var dagen = (nu - t) / 864e5;
+    return dagen > 120 ? 0.25 : dagen > 60 ? 0.5 : 1;
+  }
+  function gewogenMediaan(items) {
+    var s = items.filter(function (x) { return x.w > 0; }).sort(function (x, y) { return x.prijs - y.prijs; });
+    if (!s.length) return null;
+    var tot = s.reduce(function (t, x) { return t + x.w; }, 0), cum = 0;
+    for (var i = 0; i < s.length; i++) {
+      cum += s[i].w;
+      if (Math.abs(cum - tot / 2) < 1e-9 && s[i + 1]) return (s[i].prijs + s[i + 1].prijs) / 2;
+      if (cum > tot / 2) return s[i].prijs;
+    }
+    return s[s.length - 1].prijs;
+  }
   var MIN_PASSEND = 3; // zo weinig passende advertenties zijn nodig voor een advies; minder is altijd onvoldoende
   // Een advertentie zonder link krijgt alleen een link als een opgehaald zoekresultaat (echt uit de zoekdienst) dezelfde titel heeft.
   // Titels worden zonder leestekens en hoofdletters vergeleken; een plaatsnaam tussen haakjes achteraan telt niet mee.
@@ -1030,6 +1050,13 @@
       else if (ratio > 2) { strafpunten += 5; straf.push('De gevonden prijzen lopen flink uiteen.'); }
     }
     var mediaanAlle = mediaanVan(pp);
+    // Gewogen mediaan: verkochte (bevestigde) items tellen volledig, vraagprijzen minder naarmate ze langer online staan
+    var oudAantal = 0;
+    var gewogen = gewogenMediaan(passend.map(function (a) {
+      var bevestigdVerkocht = a.soort === 'verkocht' && a.bevestigd && a.url, w = bevestigdVerkocht ? 1 : leeftijdGewicht(a.datum, nu);
+      if (w < 1) oudAantal++;
+      return { prijs: a.prijs, w: w };
+    }));
     var ref = medV || mediaanAlle;
     if (mp && mp.gemiddeld > 0 && ref && mp.gemiddeld > ref * 1.25) { strafpunten += 10; straf.push('De verwachte verkoopprijs ligt ruim boven de ' + (medV ? 'verkochte' : 'gevonden') + ' prijzen (mediaan €' + Math.round(ref) + ').'); }
     if (strafpunten) { score -= strafpunten; f.push({ naam: 'Afwijkingen', punten: -strafpunten, max: 0, tekst: straf.join(' ') }); }
@@ -1056,7 +1083,7 @@
     var reden = niveau === 'onvoldoende'
       ? (!live ? 'De prijzen zijn niet live opgezocht, dus de waardering is niet te onderbouwen.' : !ads.length ? 'Er zijn geen vergelijkbare advertenties of verkochte items gevonden.' : weiger ? weiger : n >= 1 ? 'Er ' + (n === 1 ? 'is maar één advertentie' : 'zijn maar ' + n + ' advertenties') + ' die echt bij dit product ' + (n === 1 ? 'past' : 'passen') + '; voor een advies zijn er minstens ' + MIN_PASSEND + ' nodig. Het bewijsmateriaal is onvoldoende.' + (afgekeurdTxt ? ' Afgekeurd: ' + afgekeurdTxt + '.' : '') : 'Geen enkele gevonden advertentie past bij merk, model, uitvoering en staat van dit product. Het bewijsmateriaal is onvoldoende.' + (afgekeurdTxt ? ' Afgekeurd: ' + afgekeurdTxt + '.' : ''))
       : n + (n === 1 ? ' vergelijkbare advertentie' : ' vergelijkbare advertenties') + (v ? ', waarvan ' + v + ' verkocht' : ', alleen vraagprijzen') + '.';
-    return { score: score, niveau: niveau, begrensd: begrensd, weigerreden: weiger, min_passend: MIN_PASSEND, kavel_defect: ctx.defect, kavel_defect_woord: ctx.defect_woord, jaar_eis: e.jaar, factoren: f, reden: reden, aantal_gevonden: ads.length, aantal_passend: n, aantal_verkocht: v, afgekeurd: afgekeurd, mediaan_passend: mediaanAlle ? Math.round(mediaanAlle) : null, mediaan_verkocht: medV ? Math.round(medV) : null };
+    return { mediaan_gewogen: gewogen, oude_advertenties: oudAantal, score: score, niveau: niveau, begrensd: begrensd, weigerreden: weiger, min_passend: MIN_PASSEND, kavel_defect: ctx.defect, kavel_defect_woord: ctx.defect_woord, jaar_eis: e.jaar, factoren: f, reden: reden, aantal_gevonden: ads.length, aantal_passend: n, aantal_verkocht: v, afgekeurd: afgekeurd, mediaan_passend: mediaanAlle ? Math.round(mediaanAlle) : null, mediaan_verkocht: medV ? Math.round(medV) : null };
   }
   // Hoe zeker is het dat het product goed is herkend? Zekerheid komt uit de code, niet uit de AI.
   function bepaalHerkenning(pagina, product, extra, bet) {
@@ -1257,7 +1284,7 @@
     naamUitUrl: naamUitUrl, korteZoekterm: korteZoekterm, htmlNaarTekst: htmlNaarTekst, zoekUrls: zoekUrls, cacheSleutel: cacheSleutel,
     nietOpenen: nietOpenen, marktplaatsLinks: marktplaatsLinks, MAX_FOTOS: MAX_FOTOS,
     normKenteken: normKenteken, kentekenMetStreepjes: kentekenMetStreepjes, vindKenteken: vindKenteken, normRdw: normRdw, rdwOpzoeken: rdwOpzoeken,
-    linkSoort: linkSoort, apiFout: apiFout, isToolFout: isToolFout, vraagClaude: vraagClaude,
+    gewogenMediaan: gewogenMediaan, leeftijdGewicht: leeftijdGewicht, linkSoort: linkSoort, apiFout: apiFout, isToolFout: isToolFout, vraagClaude: vraagClaude,
     kostenVanPagina: kostenVanPagina, leesKavelpagina: leesKavelpagina, zoekPrijzen: zoekPrijzen, schatPrijzen: schatPrijzen, normPrijzen: normPrijzen,
     bepaalProduct: bepaalProduct, berekenBetrouwbaarheid: berekenBetrouwbaarheid, defectWoord: defectWoord, herstelLinks: herstelLinks, isTypecode: isTypecode, isSpecMaat: isSpecMaat, partijWoord: partijWoord, chipsVan: chipsVan, toetsEisen: toetsEisen, matchEisen: matchEisen, bepaalHerkenning: bepaalHerkenning, analyseer: analyseer, defectWaarschuwing: defectWaarschuwing
   };
