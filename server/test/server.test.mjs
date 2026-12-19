@@ -256,6 +256,17 @@ await bevestig(r3.data.token, 'kees@voorbeeld.nl');
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/77' }, r3.data.token);
 check('AI-dienst druk → 503 met begrijpelijke tekst, telt niet mee', r.status === 503 && /druk/.test(r.data.fout) && env.DB._db.prepare("SELECT COUNT(*) AS n FROM verbruik v JOIN gebruikers g ON g.id = v.gebruiker_id WHERE g.email = 'kees@voorbeeld.nl'").get().n === 0, r.data);
 
+// Leeg API-tegoed: duidelijke melding, klant niet de schuld
+globalThis.fetch = (orig => async (url, opt) => {
+  if (String(url).startsWith('https://api.anthropic.com/')) return new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } }), { status: 400 });
+  return orig(url, opt);
+})(globalThis.fetch);
+const misluktK = () => env.DB._db.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email LIKE 'mislukt:%'").get().n;
+const misluktVoorK = misluktK();
+r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/78' }, r3.data.token);
+check('Leeg API-tegoed: 503 met duidelijke tekst', r.status === 503 && /tijdelijk niet beschikbaar/.test(r.data.fout), r.data);
+check('Leeg API-tegoed telt niet mee voor de "even wachten"-beveiliging', misluktK() === misluktVoorK);
+
 // ── 9. Gratis opzet zonder betalen, met uitnodigingscode ──
 globalThis.fetch = (orig => async (url, opt) => {
   if (String(url).startsWith('https://api.anthropic.com/')) {

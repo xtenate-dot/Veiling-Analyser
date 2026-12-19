@@ -69,7 +69,7 @@ Je kunt de app eerst gratis aanbieden, zonder Stripe. Iedereen krijgt dan een ac
 Stel in `server/wrangler.toml` in:
 
 - `LIMIET_GRATIS`: analyses per persoon per maand (standaard 10);
-- `DAGBUDGET_USD`: maximaal AI-kosten per 24 uur voor iedereen samen (standaard $20; voor een testfase is $2 tot $5 ruim).
+- `DAGBUDGET_USD`: maximaal AI-kosten per 24 uur voor iedereen samen (standaard $10, plus $0,25 per betalende klant via `DAGBUDGET_PER_KLANT_USD`, met `DAGBUDGET_MAX_USD` (standaard $30) als plafond; voor een testfase is $2 tot $5 ruim).
 
 En zet eventueel een uitnodigingscode, zodat alleen mensen die jij de code geeft een account kunnen maken:
 
@@ -117,7 +117,7 @@ In de tests kwam een analyse uit op $0,015, en $0,001 met de cache. Echte pagina
 Twee veiligheidsgrenzen zitten ingebouwd:
 
 - `DAGBUDGET_USD`: boven dit bedrag per 24 uur (alle klanten samen) stopt de server met analyseren tot de volgende dag.
-- Per klant hooguit `MAX_PER_UUR` analyses per uur.
+- Per klant hooguit `MAX_PER_UUR` analyses per uur (standaard 20; Handelaar twee keer, Plus drie keer zoveel). Bij leeg API-tegoed of een ongeldige sleutel krijgt de klant een nette melding en de eigenaar een e-mail.
 
 Stel daarnaast in de Anthropic Console onder Limits een maandelijkse uitgavenlimiet in.
 

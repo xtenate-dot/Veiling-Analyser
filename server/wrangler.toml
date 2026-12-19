@@ -47,10 +47,11 @@ LIMIET_HANDELAAR = "500"
 LIMIET_HANDELAAR_PLUS = "1500"
 # Veiligheidsplafond voor AI-kosten per 24 uur, voor alle klanten samen:
 # DAGBUDGET_USD plus DAGBUDGET_PER_KLANT_USD voor elke betalende klant (abonnement of bundel in de afgelopen 30 dagen)
-DAGBUDGET_USD = "20"
-DAGBUDGET_PER_KLANT_USD = "1"
-# Maximaal aantal analyses per klant per uur (Handelaar minstens 120, Handelaar Plus minstens 200)
-MAX_PER_UUR = "60"
+DAGBUDGET_USD = "10"
+DAGBUDGET_PER_KLANT_USD = "0.25"
+DAGBUDGET_MAX_USD = "30"
+# Maximaal aantal analyses per klant per uur (Handelaar twee keer zoveel, Handelaar Plus drie keer zoveel)
+MAX_PER_UUR = "20"
 # Hierheen gaan meldingen bij veel mislukte analyses of een (bijna) vol dagbudget
 EIGENAAR_EMAIL = "xtenate@gmail.com"
 # AI-modellen (Haiku is ruim 20x goedkoper dan Sonnet)

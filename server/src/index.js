@@ -12,13 +12,13 @@ const CACHE_DAGEN = 3;
 // ── Abonnementen ─────────────────────────────────────────────────────────────
 // limiet = analyses per kalendermaand; perUur = maximaal aantal per uur (tegen misbruik)
 function plannen(env) {
-  const uur = Number(env.MAX_PER_UUR || 60);
+  const uur = Number(env.MAX_PER_UUR || 20);
   return {
     gratis: { naam: 'Gratis', limiet: Number(env.LIMIET_GRATIS || 0), perUur: uur },
     af_en_toe: { naam: 'Af en toe', limiet: Number(env.LIMIET_AF_EN_TOE || 30), perUur: uur, prijs: env.STRIPE_PRICE_AF_EN_TOE },
     regelmatig: { naam: 'Regelmatig', limiet: Number(env.LIMIET_REGELMATIG || 120), perUur: uur, prijs: env.STRIPE_PRICE_REGELMATIG },
-    handelaar: { naam: 'Handelaar', limiet: Number(env.LIMIET_HANDELAAR || 500), perUur: Math.max(uur, 120), prijs: env.STRIPE_PRICE_HANDELAAR },
-    handelaar_plus: { naam: 'Handelaar Plus', limiet: Number(env.LIMIET_HANDELAAR_PLUS || 1500), perUur: Math.max(uur, 200), prijs: env.STRIPE_PRICE_HANDELAAR_PLUS }
+    handelaar: { naam: 'Handelaar', limiet: Number(env.LIMIET_HANDELAAR || 500), perUur: uur * 2, prijs: env.STRIPE_PRICE_HANDELAAR },
+    handelaar_plus: { naam: 'Handelaar Plus', limiet: Number(env.LIMIET_HANDELAAR_PLUS || 1500), perUur: uur * 3, prijs: env.STRIPE_PRICE_HANDELAAR_PLUS }
   };
 }
 // Losse bundels: eenmalig betalen, tegoed verloopt niet
@@ -706,13 +706,13 @@ async function meldEigenaar(env, soort, onderwerp, tekst) {
 }
 // Dagbudget groeit mee met het aantal betalende klanten
 async function dagbudget(env) {
-  const basis = Number(env.DAGBUDGET_USD || 20), perKlant = Number(env.DAGBUDGET_PER_KLANT_USD != null ? env.DAGBUDGET_PER_KLANT_USD : 1);
+  const basis = Number(env.DAGBUDGET_USD || 10), perKlant = Number(env.DAGBUDGET_PER_KLANT_USD != null ? env.DAGBUDGET_PER_KLANT_USD : 0.25), max = Number(env.DAGBUDGET_MAX_USD || 30);
   let klanten = 0;
   try {
     const r = await env.DB.prepare("SELECT (SELECT COUNT(*) FROM gebruikers WHERE plan != 'gratis') + (SELECT COUNT(DISTINCT gebruiker_id) FROM aankopen WHERE tijd > ?) AS n").bind(Date.now() - MAAND_MS).first();
     klanten = r ? r.n : 0;
   } catch (e) { console.error('dagbudget', e); }
-  return basis + perKlant * klanten;
+  return Math.min(max, basis + perKlant * klanten);
 }
 async function dagbudgetOp(env) {
   const dag = await env.DB.prepare('SELECT COALESCE(SUM(usd), 0) AS usd FROM verbruik WHERE tijd > ?').bind(Date.now() - 864e5).first();
@@ -808,6 +808,12 @@ function anthropicVia(env, teller) {
     return data;
   };
 }
+// Is dit een fout van onze kant bij de AI-dienst (leeg tegoed, ongeldige sleutel, geen rechten)?
+function apiTegoedFout(e) {
+  if (!e) return false;
+  const m = String(e.message || '');
+  return /credit balance|billing|purchase credits|insufficient/i.test(m) || e.status === 401 || e.status === 403 || e.apiType === 'authentication_error' || e.apiType === 'permission_error' || e.apiType === 'billing_error';
+}
 // Kosten van één analyse bewaren, met de tokens erbij (kolom tokens; werkt ook als die kolom nog niet bestaat)
 async function bewaarVerbruik(env, gebruikerId, usd, url, tokens) {
   try {
@@ -891,6 +897,12 @@ async function analyse(request, env) {
     // Mislukt: geen tegoed kwijt, maar de gemaakte AI-kosten tellen wel mee voor het dagbudget (gebruiker 0 = geen klant)
     if (uitTegoed) await tegoedErbij(env, g.id, 1);
     if (teller.usd > 0) await bewaarVerbruik(env, 0, teller.usd, null, teller.tokens);
+    // Leeg API-tegoed of een ongeldige sleutel is niet de schuld van de klant: duidelijke melding, mail naar de eigenaar,
+    // en het telt niet mee voor de "even wachten"-beveiliging van de klant
+    if (apiTegoedFout(e)) {
+      await meldEigenaar(env, 'api-tegoed', 'API-tegoed leeg of sleutel ongeldig', 'Een analyse is mislukt omdat de Anthropic API een betalings- of sleutelfout gaf (' + String(e.message || '').slice(0, 300) + '). Vul het tegoed aan in de Anthropic Console (Plans & Billing) of controleer de sleutel (ANTHROPIC_API_KEY).');
+      throw new Fout(503, 'api_tegoed', 'De analyseservice is tijdelijk niet beschikbaar. De beheerder is op de hoogte gebracht. Je tegoed is niet gebruikt; probeer het later opnieuw.');
+    }
     await env.DB.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').bind('mislukt:' + g.id, Date.now()).run();
     throw e;
   } finally {
