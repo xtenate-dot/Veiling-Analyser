@@ -15,17 +15,17 @@ function plannen(env) {
   const uur = Number(env.MAX_PER_UUR || 20);
   return {
     gratis: { naam: 'Gratis', limiet: Number(env.LIMIET_GRATIS || 0), perUur: uur },
-    af_en_toe: { naam: 'Af en toe', limiet: Number(env.LIMIET_AF_EN_TOE || 30), perUur: uur, prijs: env.STRIPE_PRICE_AF_EN_TOE },
-    regelmatig: { naam: 'Regelmatig', limiet: Number(env.LIMIET_REGELMATIG || 120), perUur: uur, prijs: env.STRIPE_PRICE_REGELMATIG },
-    handelaar: { naam: 'Handelaar', limiet: Number(env.LIMIET_HANDELAAR || 500), perUur: uur * 2, prijs: env.STRIPE_PRICE_HANDELAAR },
-    handelaar_plus: { naam: 'Handelaar Plus', limiet: Number(env.LIMIET_HANDELAAR_PLUS || 1500), perUur: uur * 3, prijs: env.STRIPE_PRICE_HANDELAAR_PLUS }
+    af_en_toe: { naam: 'Af en toe', limiet: Number(env.LIMIET_AF_EN_TOE || 20), perUur: uur, prijs: env.STRIPE_PRICE_AF_EN_TOE },
+    regelmatig: { naam: 'Regelmatig', limiet: Number(env.LIMIET_REGELMATIG || 50), perUur: uur, prijs: env.STRIPE_PRICE_REGELMATIG },
+    handelaar: { naam: 'Handelaar', limiet: Number(env.LIMIET_HANDELAAR || 120), perUur: uur * 2, prijs: env.STRIPE_PRICE_HANDELAAR },
+    handelaar_plus: { naam: 'Handelaar Plus', limiet: Number(env.LIMIET_HANDELAAR_PLUS || 280), perUur: uur * 3, prijs: env.STRIPE_PRICE_HANDELAAR_PLUS }
   };
 }
 // Losse bundels: eenmalig betalen, tegoed verloopt niet
 function bundels(env) {
   return {
-    b25: { naam: '25 analyses', analyses: 25, prijs: env.STRIPE_PRICE_BUNDEL_25 },
-    b60: { naam: '60 analyses', analyses: 60, prijs: env.STRIPE_PRICE_BUNDEL_60 }
+    b25: { naam: '20 analyses', analyses: 20, prijs: env.STRIPE_PRICE_BUNDEL_25 },
+    b60: { naam: '40 analyses', analyses: 40, prijs: env.STRIPE_PRICE_BUNDEL_60 }
   };
 }
 const WELKOM = env => Number(env.WELKOM_TEGOED != null ? env.WELKOM_TEGOED : 10);
@@ -858,6 +858,10 @@ async function analyse(request, env) {
     const min = tot ? Math.max(1, Math.ceil((tot - Date.now()) / 60000)) : null;
     throw new Fout(429, 'even_wachten', 'Er gingen net een paar analyses mis' + (min ? '. Probeer het over ongeveer ' + min + (min === 1 ? ' minuut' : ' minuten') + ' opnieuw' : '. Probeer het later opnieuw') + '. Je tegoed is niet gebruikt. Lukt het daarna nog niet, mail ons dan via info@veilinganalyser.nl.', wachtExtra(tot));
   }
+  // Hooguit 5 analyses per dag zonder betrouwbaar advies (die krijgen hun tegoed terug, maar kosten ons wel AI-geld)
+  const maxOnv = Number(env.MAX_ONVOLDOENDE_PER_DAG != null ? env.MAX_ONVOLDOENDE_PER_DAG : 5);
+  const onv = await env.DB.prepare('SELECT COUNT(*) AS n FROM pogingen WHERE email = ? AND tijd > ?').bind('onvoldoende:' + g.id, Date.now() - 864e5).first();
+  if (onv && onv.n >= maxOnv) throw new Fout(429, 'te_veel_onvoldoende', 'Je hebt de afgelopen 24 uur ' + maxOnv + ' analyses gehad waarvoor geen betrouwbaar advies mogelijk was (die zijn niet van je tegoed afgegaan). Probeer het morgen opnieuw, of controleer of de link naar een kavel met een herkenbaar product wijst.');
   // Gaat het bij veel klanten tegelijk mis (storing), dan alle analyses even stilleggen
   const storing = await env.DB.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = 'fout-analyse' AND tijd > ?").bind(Date.now() - 900000).first();
   if (storing && storing.n >= 15) throw new Fout(503, 'storing', 'Er is op dit moment een storing bij de analyses. We zijn ermee bezig; probeer het over een kwartier opnieuw. Je tegoed is niet gebruikt.');
@@ -883,7 +887,10 @@ async function analyse(request, env) {
       // Open data van de RDW: gratis, zonder sleutel. Hooguit 6 seconden, anders zonder RDW verder
       rdw: (k) => K.rdwOpzoeken(k, (u, o) => fetch(u, Object.assign({}, o, { signal: AbortSignal.timeout(6000) }))),
       modelPagina: env.MODEL_PAGINA || 'claude-haiku-5-5',
-      modelPrijzen: env.MODEL_PRIJZEN || 'claude-haiku-5-5',
+      // Sonnet zoekt de prijzen (Haiku kon in de test geen advertenties met echte link leveren); Haiku leest alleen de kavelpagina
+      modelPrijzen: env.MODEL_PRIJZEN || 'claude-sonnet-5-5',
+      // Optioneel: bij een onzeker resultaat zoekt dit model opnieuw (standaard uit)
+      modelEscalatie: env.MODEL_ESCALATIE && env.MODEL_ESCALATIE !== 'uit' ? env.MODEL_ESCALATIE : null,
       maxZoek: env.ZOEKOPDRACHTEN != null ? Number(env.ZOEKOPDRACHTEN) : 1,
       cacheLees: async (sl) => {
         const r = await env.DB.prepare('SELECT data FROM prijscache WHERE sleutel = ? AND tijd > ?').bind(sl, Date.now() - CACHE_DAGEN * 864e5).first();
@@ -908,9 +915,22 @@ async function analyse(request, env) {
   } finally {
     await env.DB.prepare('DELETE FROM pogingen WHERE email = ? AND tijd = ?').bind('lopend:' + g.id, lopendTijd).run();
   }
-  await bewaarVerbruik(env, g.id, Math.max(teller.usd, res.usd || 0), url.slice(0, 500), teller.tokens);
-  const nieuwSaldo = uitTegoed ? Math.max(0, saldo - 1) : saldo;
-  res.verbruik = { gebruikt: gebruikt + 1, limiet: p[plan].limiet, plan: plan, tegoed: nieuwSaldo, beschikbaar: beschikbaarVan(p[plan].limiet, gebruikt + 1, nieuwSaldo) };
+  // Onvoldoende betrouwbare vergelijkingsgegevens: geen advies, dus ook geen tegoed kwijt. De AI-kosten tellen wel mee voor het dagbudget.
+  // Een voltooide analyse met als advies "niet kopen" is gewoon een analyse en telt wel.
+  const onvoldoende = !!(res.prijzen && res.prijzen.betrouwbaarheid && res.prijzen.betrouwbaarheid.niveau === 'onvoldoende');
+  let nieuwSaldo, gebruiktNu;
+  if (onvoldoende) {
+    await env.DB.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').bind('onvoldoende:' + g.id, Date.now() + Math.random()).run();
+    if (uitTegoed) await tegoedErbij(env, g.id, 1);
+    await bewaarVerbruik(env, 0, Math.max(teller.usd, res.usd || 0), null, teller.tokens);
+    nieuwSaldo = saldo; gebruiktNu = gebruikt;
+    (res.waarschuwingen = res.waarschuwingen || []).push('Er is geen betrouwbaar advies mogelijk. Deze analyse is niet van je tegoed afgegaan.');
+  } else {
+    await bewaarVerbruik(env, g.id, Math.max(teller.usd, res.usd || 0), url.slice(0, 500), teller.tokens);
+    nieuwSaldo = uitTegoed ? Math.max(0, saldo - 1) : saldo; gebruiktNu = gebruikt + 1;
+  }
+  res.tegoed_terug = onvoldoende;
+  res.verbruik = { gebruikt: gebruiktNu, limiet: p[plan].limiet, plan: plan, tegoed: nieuwSaldo, beschikbaar: beschikbaarVan(p[plan].limiet, gebruiktNu, nieuwSaldo) };
   // De kosten zijn een zaak van de app-eigenaar, niet van de klant
   delete res.usd;
   if (res.pagina) delete res.pagina.usd;

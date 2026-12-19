@@ -420,6 +420,20 @@
     "datum": null,
     "opmerking": null
    }
+  },
+  {
+   "id": "T31",
+   "categorie": "elektronica",
+   "invoer": "Apple iPhone SE 2020 64GB, gebruikt, werkend",
+   "verwacht_merk": "Apple",
+   "verwacht_model": "iPhone SE (2020)",
+   "referentie": {
+    "verkoopprijs_eur": 70,
+    "soort": "verkocht",
+    "bron": "eigen verkoop (eigenaar)",
+    "datum": null,
+    "opmerking": "Totale aankoopkosten ongeveer €28 incl. opgeld en btw (veilingkavel); verkocht voor €70."
+   }
   }
  ]
 }

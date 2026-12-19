@@ -47,8 +47,8 @@ globalThis.fetch = async (url, opt = {}) => {
 };
 
 const env = {
-  DB: maakD1(), ANTHROPIC_API_KEY: 'sk-ant-server', APP_URL: 'https://app.test/app.html', APP_ORIGIN: 'https://app.test',
-  WELKOM_TEGOED: '2', LIMIET_GRATIS: '0', DAGBUDGET_USD: '20', DAGBUDGET_PER_KLANT_USD: '1', MAX_PER_UUR: '60',
+  DB: maakD1(), MODEL_ESCALATIE: 'uit', ANTHROPIC_API_KEY: 'sk-ant-server', APP_URL: 'https://app.test/app.html', APP_ORIGIN: 'https://app.test',
+  WELKOM_TEGOED: '2', LIMIET_GRATIS: '0', LIMIET_AF_EN_TOE: '30', LIMIET_REGELMATIG: '120', LIMIET_HANDELAAR: '500', LIMIET_HANDELAAR_PLUS: '1500', DAGBUDGET_USD: '20', DAGBUDGET_PER_KLANT_USD: '1', MAX_PER_UUR: '60',
   STRIPE_SECRET_KEY: 'sk_test_1', STRIPE_WEBHOOK_SECRET: 'whsec_test', STRIPE_PRICE_REGELMATIG: 'price_basis', STRIPE_PRICE_HANDELAAR: 'price_pro', STRIPE_PRICE_BUNDEL_25: 'price_b25',
   RESEND_API_KEY: 're_1', EMAIL_VAN: 'VA <noreply@test.nl>'
 };
@@ -73,10 +73,11 @@ const STAP1 = { gevonden: true, titel: 'Apple iPhone 13 128GB', veilinghuis: 'Te
 const STAP2 = { productnaam: 'Apple iPhone 13 128GB', nieuwprijs: 899, tweedehands: [{ platform: 'Marktplaats', titel: 'iPhone 13 128GB', prijs: 575, soort: 'vraagprijs', url: 'https://www.marktplaats.nl/v/x/m1-iphone' }, { platform: 'Marktplaats', titel: 'iPhone 13 128GB blauw', prijs: 560, soort: 'vraagprijs', url: 'https://www.marktplaats.nl/v/x/m2-iphone' }, { platform: 'Marktplaats', titel: 'iPhone 13 128GB zwart', prijs: 590, soort: 'vraagprijs', url: 'https://www.marktplaats.nl/v/x/m3-iphone' }],
   marktplaats: { laag: 500, gemiddeld: 600, hoog: 700, vertrouwen: 'middel' }, ebay: null, toelichting: 'test' };
 let anthropicBodies = [];
+const STAP2_BRONNEN = [{ type: 'server_tool_use', id: 'sb1', name: 'web_search', input: { query: 'iphone 13 marktplaats' } }, { type: 'web_search_tool_result', tool_use_id: 'sb1', content: [1, 2, 3].map(i => ({ type: 'web_search_result', url: 'https://www.marktplaats.nl/v/x/m' + i + '-iphone', title: 'iPhone 13 128GB ' + i, encrypted_content: 'x' })) }];
 anthropicAntwoord = (b) => {
   anthropicBodies.push(b);
   if (b.system.startsWith('Je leest veilingkavels')) return { content: [{ type: 'text', text: JSON.stringify(STAP1) }], stop_reason: 'end_turn', usage: { input_tokens: 8000, output_tokens: 400 } };
-  return { content: [{ type: 'text', text: JSON.stringify(STAP2) }], stop_reason: 'end_turn', usage: { input_tokens: 40000, output_tokens: 900, server_tool_use: { web_search_requests: 1 } } };
+  return { content: STAP2_BRONNEN.concat([{ type: 'text', text: JSON.stringify(STAP2) }]), stop_reason: 'end_turn', usage: { input_tokens: 40000, output_tokens: 900, server_tool_use: { web_search_requests: 1 } } };
 };
 paginaHtml = '<html><head><title>Kavel 4711 – iPhone 13</title><meta property="og:description" content="Apple iPhone 13 128GB blauw, gebruikt"><script>var x=1;</script></head>' +
   '<body><nav>menu</nav><h1>Apple iPhone 13 128GB</h1><p>Huidig bod: &euro; 300</p><p>Sluit do 30 okt 20:00</p>' + '<p>Omschrijving van het kavel met veel details. </p>'.repeat(20) +
@@ -153,13 +154,13 @@ check('Analyse → 200', r.status === 200, r.data && r.data.fout);
 check('Server las de pagina zelf (geen web_fetch-zoektocht nodig)', r.data.pagina.direct_gelezen === true && anthropicBodies[0].messages[0].content.includes('Apple iPhone 13 128GB blauw'));
 check('Paginatekst: scripts en menu weggelaten, voorwaarden-link meegegeven', !anthropicBodies[0].messages[0].content.includes('var x=1') && anthropicBodies[0].messages[0].content.includes('https://www.testveiling.nl/voorwaarden/veiling-123'));
 check('Stap 1 met Haiku, hooguit 1 extra pagina', anthropicBodies[0].model === 'claude-haiku-5-5' && anthropicBodies[0].tools.length === 1 && anthropicBodies[0].tools[0].max_uses === 1);
-check('Stap 2 met Haiku, hooguit 3 pagina\'s en 1 zoekopdracht', anthropicBodies[1].model === 'claude-haiku-5-5' && JSON.stringify(anthropicBodies[1].tools.map(t => t.max_uses)) === '[3,1]');
+check('Stap 2 met Sonnet (prijzen zoeken), hooguit 3 pagina\'s en 1 zoekopdracht', anthropicBodies[1].model === 'claude-sonnet-5-5' && JSON.stringify(anthropicBodies[1].tools.map(t => t.max_uses)) === '[3,1]');
 check('Server-sleutel gebruikt, niet zichtbaar voor klant', aanroepen.find(a => a.url.includes('anthropic')).opt.headers['x-api-key'] === 'sk-ant-server' && JSON.stringify(r.data).indexOf('sk-ant') === -1);
 check('Kosten niet naar de klant', r.data.usd === undefined && r.data.prijzen.usd === undefined && r.data.pagina.usd === undefined);
 check('Verbruik: 1 uit tegoed, nog 1 over', r.data.verbruik.gebruikt === 1 && r.data.verbruik.tegoed === 1 && r.data.verbruik.beschikbaar === 1, r.data.verbruik);
 const kosten1 = env.DB._db.prepare('SELECT usd FROM verbruik').get().usd;
-// Haiku: 8000×0,10 + 400×0,50 + 40000×0,10 + 900×0,50 per miljoen + 1 zoekopdracht = $0,015450
-check('Kosten per analyse: $0,01545 (onder 2 cent)', Math.abs(kosten1 - 0.01545) < 1e-9, kosten1);
+// Pagina met Haiku: 8000×0,10 + 400×0,50; prijzen met Sonnet: 40000×2 + 900×10 per miljoen; + 1 zoekopdracht = $0,100
+check('Kosten per analyse: $0,100 (pagina Haiku, prijzen Sonnet, 1 zoekopdracht)', Math.abs(kosten1 - 0.1) < 1e-9, kosten1);
 check('Sluitingstijd als ISO', r.data.pagina.sluit_iso === '2026-10-30T19:00:00.000Z', r.data.pagina.sluit_iso);
 
 const n = anthropicBodies.length;
@@ -256,17 +257,6 @@ await bevestig(r3.data.token, 'kees@voorbeeld.nl');
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/77' }, r3.data.token);
 check('AI-dienst druk → 503 met begrijpelijke tekst, telt niet mee', r.status === 503 && /druk/.test(r.data.fout) && env.DB._db.prepare("SELECT COUNT(*) AS n FROM verbruik v JOIN gebruikers g ON g.id = v.gebruiker_id WHERE g.email = 'kees@voorbeeld.nl'").get().n === 0, r.data);
 
-// Leeg API-tegoed: duidelijke melding, klant niet de schuld
-globalThis.fetch = (orig => async (url, opt) => {
-  if (String(url).startsWith('https://api.anthropic.com/')) return new Response(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } }), { status: 400 });
-  return orig(url, opt);
-})(globalThis.fetch);
-const misluktK = () => env.DB._db.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email LIKE 'mislukt:%'").get().n;
-const misluktVoorK = misluktK();
-r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/78' }, r3.data.token);
-check('Leeg API-tegoed: 503 met duidelijke tekst', r.status === 503 && /tijdelijk niet beschikbaar/.test(r.data.fout), r.data);
-check('Leeg API-tegoed telt niet mee voor de "even wachten"-beveiliging', misluktK() === misluktVoorK);
-
 // ── 9. Gratis opzet zonder betalen, met uitnodigingscode ──
 globalThis.fetch = (orig => async (url, opt) => {
   if (String(url).startsWith('https://api.anthropic.com/')) {
@@ -277,7 +267,7 @@ globalThis.fetch = (orig => async (url, opt) => {
 })(globalThis.fetch);
 anthropicAntwoord = (b) => b.system.startsWith('Je leest veilingkavels')
   ? { content: [{ type: 'text', text: JSON.stringify(STAP1) }], stop_reason: 'end_turn', usage: { input_tokens: 8000, output_tokens: 400 } }
-  : { content: [{ type: 'text', text: JSON.stringify(STAP2) }], stop_reason: 'end_turn', usage: { input_tokens: 40000, output_tokens: 900 } };
+  : { content: STAP2_BRONNEN.concat([{ type: 'text', text: JSON.stringify(STAP2) }]), stop_reason: 'end_turn', usage: { input_tokens: 40000, output_tokens: 900 } };
 delete env.STRIPE_SECRET_KEY; env.UITNODIGINGSCODE = 'Veiling2026'; env.WELKOM_TEGOED = '1';
 r = await api('GET', '/api/gezondheid');
 check('Serverinfo: geen betalen, wel uitnodiging, welkomstbundel 1', r.data.betalen === false && r.data.uitnodiging === true && r.data.welkom === 1, r.data);
@@ -398,16 +388,16 @@ check('Bundel zonder Stripe-prijs is niet te koop → 400', r.status === 400);
 const evB = { type: 'checkout.session.completed', data: { object: { id: 'cs_bundel_1', mode: 'payment', payment_status: 'paid', client_reference_id: String(idK), metadata: { bundel: 'b25', gebruiker_id: String(idK) } } } };
 await webhook(evB); await webhook(evB);
 r = await api('GET', '/api/account', null, tkK);
-check('Bundel bijgeschreven, ook bij dubbele webhook maar één keer (2 welkom + 25)', r.data.tegoed === 27 && r.data.beschikbaar === 27, r.data.tegoed);
+check('Bundel bijgeschreven, ook bij dubbele webhook maar één keer (2 welkom + 20)', r.data.tegoed === 22 && r.data.beschikbaar === 22, r.data.tegoed);
 db.prepare("UPDATE gebruikers SET plan = 'af_en_toe' WHERE id = ?").run(idK);
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/1300' }, tkK);
-check('Met abonnement: eerst de maandanalyses, tegoed blijft staan', r.status === 200 && r.data.verbruik.tegoed === 27 && r.data.verbruik.beschikbaar === 29 + 27, r.data.verbruik);
+check('Met abonnement: eerst de maandanalyses, tegoed blijft staan', r.status === 200 && r.data.verbruik.tegoed === 22 && r.data.verbruik.beschikbaar === 29 + 22, r.data.verbruik);
 for (let i = 0; i < 29; i++) db.prepare('INSERT INTO verbruik (gebruiker_id, tijd, usd) VALUES (?, ?, 0)').run(idK, Date.now() - 2 * 3600000);
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/1301' }, tkK);
-check('Maand op: daarna uit het tegoed', r.status === 200 && r.data.verbruik.tegoed === 26, r.data.verbruik);
+check('Maand op: daarna uit het tegoed', r.status === 200 && r.data.verbruik.tegoed === 21, r.data.verbruik);
 for (let i = 0; i < 58; i++) db.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').run('analyse:' + idK, Date.now() - 60000);
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/1302' }, tkK);
-check('Standaard 60 pogingen per uur → 429, tegoed niet aangesproken', r.status === 429 && /60 per uur/.test(r.data.fout) && db.prepare('SELECT saldo FROM tegoed WHERE gebruiker_id = ?').get(idK).saldo === 26, r.data);
+check('Standaard 60 pogingen per uur → 429, tegoed niet aangesproken', r.status === 429 && /60 per uur/.test(r.data.fout) && db.prepare('SELECT saldo FROM tegoed WHERE gebruiker_id = ?').get(idK).saldo === 21, r.data);
 db.prepare("UPDATE gebruikers SET plan = 'handelaar' WHERE id = ?").run(idK);
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/1303' }, tkK);
 check('Handelaar mag 120 per uur', r.status === 200, r.data && r.data.fout);
@@ -426,7 +416,7 @@ await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/1306'
 check('Vol dagbudget → 503, en hooguit één e-mail per 6 uur', r.status === 503 && naarEigenaar().length === mails1 + 2, naarEigenaar().length - mails1);
 db.prepare('DELETE FROM verbruik WHERE gebruiker_id = 98').run();
 r = await api('GET', '/api/mijn-gegevens', null, tkK);
-check('Download bevat tegoed en aankopen', r.data.account.tegoed === 26 && r.data.aankopen.length === 1 && r.data.aankopen[0].analyses === 25, r.data.account);
+check('Download bevat tegoed en aankopen', r.data.account.tegoed === 21 && r.data.aankopen.length === 1 && r.data.aankopen[0].analyses === 20, r.data.account);
 
 // ── 15. Foto's en Marktplaats ──
 db.prepare("UPDATE gebruikers SET plan = 'handelaar' WHERE id = ?").run(idK);
@@ -437,7 +427,7 @@ const foto = { media_type: 'image/jpeg', data: Buffer.from('nepfoto'.repeat(40))
 anthropicAntwoord = (b) => {
   anthropicBodies.push(b);
   if (b.system.startsWith('Je leest veilingkavels')) return { content: [{ type: 'text', text: JSON.stringify(Object.assign({}, STAP1, { foto: { herkend: 'iPhone 13 blauw', gebreken: ['kras op het scherm'] } })) }], stop_reason: 'end_turn', usage: { input_tokens: 9000, output_tokens: 400 } };
-  return { content: [{ type: 'text', text: JSON.stringify(STAP2) }], stop_reason: 'end_turn', usage: { input_tokens: 40000, output_tokens: 900 } };
+  return { content: STAP2_BRONNEN.concat([{ type: 'text', text: JSON.stringify(STAP2) }]), stop_reason: 'end_turn', usage: { input_tokens: 40000, output_tokens: 900 } };
 };
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/2000', fotos: [foto, foto, { media_type: 'text/html', data: 'x' }], hergebruik: false }, tkK);
 const s1 = anthropicBodies[0], s2 = anthropicBodies[1];
@@ -549,12 +539,12 @@ globalThis.fetch = (orig => async (url, opt) => {
   return orig(url, opt);
 })(globalThis.fetch);
 const AUTO1 = Object.assign({}, STAP1, { titel: 'MG eHS Plug-in Hybride met kenteken HGJ-13-B', voertuig: true, kenteken: 'HGJ-13-B', kilometerstand: 38000, product: { merk: 'MG', model: 'eHS', variant: 'Luxury', zoekterm: 'MG eHS PHEV Luxury' } });
-const AUTO2 = Object.assign({}, STAP2, { nieuwprijs: 99, nieuwprijs_bron: 'bol.com', marktplaats: { laag: 28500, gemiddeld: 30000, hoog: 31500, vertrouwen: 'middel', aantal_vergelijkbaar: 4 }, handelaar: { laag: 32495, hoog: 34495, aantal: 3 } });
+const AUTO2 = Object.assign({}, STAP2, { tweedehands: [1, 2, 3].map(i => ({ platform: 'Marktplaats', titel: 'MG eHS Luxury plug-in hybride ' + i, prijs: 30000 + i * 500, soort: 'vraagprijs', url: 'https://www.marktplaats.nl/v/x/m' + i + '-iphone' })), nieuwprijs: 99, nieuwprijs_bron: 'bol.com', marktplaats: { laag: 28500, gemiddeld: 30000, hoog: 31500, vertrouwen: 'middel', aantal_vergelijkbaar: 4 }, handelaar: { laag: 32495, hoog: 34495, aantal: 3 } });
 anthropicBodies.length = 0;
 anthropicAntwoord = (b) => {
   anthropicBodies.push(b);
   if (b.system.startsWith('Je leest veilingkavels')) return { content: [{ type: 'text', text: JSON.stringify(AUTO1) }], stop_reason: 'end_turn', usage: { input_tokens: 9000, output_tokens: 400 } };
-  return { content: [{ type: 'text', text: JSON.stringify(AUTO2) }], stop_reason: 'end_turn', usage: { input_tokens: 40000, output_tokens: 900 } };
+  return { content: STAP2_BRONNEN.concat([{ type: 'text', text: JSON.stringify(AUTO2) }]), stop_reason: 'end_turn', usage: { input_tokens: 40000, output_tokens: 900 } };
 };
 db.prepare("UPDATE gebruikers SET plan = 'handelaar' WHERE id = ?").run(idK);
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/auto-1', hergebruik: false }, tkK);
@@ -615,7 +605,7 @@ r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/5
 check('Ook herstel mislukt → gemarkeerde schatting in plaats van foutmelding', r.status === 200 && r.data.prijzen.live === false && r.data.waarschuwingen.some(w => /lukte deze keer niet/.test(w)), r.data && (r.data.fout || r.data.waarschuwingen));
 // AI-dienst even druk: de server probeert het zelf opnieuw
 let drukTeller = 0;
-anthropicAntwoord = (b) => b.system.startsWith('Je leest veilingkavels') ? stap1Antw : { content: [{ type: 'text', text: JSON.stringify(STAP2) }], stop_reason: 'end_turn', usage: { input_tokens: 30000, output_tokens: 900 } };
+anthropicAntwoord = (b) => b.system.startsWith('Je leest veilingkavels') ? stap1Antw : { content: STAP2_BRONNEN.concat([{ type: 'text', text: JSON.stringify(STAP2) }]), stop_reason: 'end_turn', usage: { input_tokens: 30000, output_tokens: 900 } };
 globalThis.fetch = (orig => async (url, opt) => {
   if (String(url).startsWith('https://api.anthropic.com/') && drukTeller++ === 0) return new Response(JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }), { status: 529 });
   return orig(url, opt);
@@ -630,6 +620,50 @@ r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/5
 check('Na 3 mislukte analyses in een half uur: even wachten, geen nieuwe AI-kosten', r.status === 429 && r.data.code === 'even_wachten' && aanroepen.filter(a => a.url.startsWith('https://api.anthropic.com/')).length === aiVoor, r.data);
 
 check('Wachtmelding bevat resterende tijd (ruim 25 en hooguit 30 minuten) en noemt die in de tekst', r.data.wacht_sec > 25 * 60 && r.data.wacht_sec <= 30 * 60 && /over ongeveer \d+ minuten/.test(r.data.fout) && r.data.wacht_tot > Date.now(), { sec: r.data.wacht_sec, fout: r.data.fout });
+
+// ── Fase 3: tegoed bij onvoldoende of een fout ──
+{
+  const rt = await api('POST', '/api/registreer', { email: 'tegoed3@voorbeeld.nl', wachtwoord: 'geheim123' });
+  await bevestig(rt.data.token, 'tegoed3@voorbeeld.nl');
+  const tkT = rt.data.token, idT = db.prepare("SELECT id FROM gebruikers WHERE email = 'tegoed3@voorbeeld.nl'").get().id;
+  const saldoT = () => db.prepare('SELECT saldo FROM tegoed WHERE gebruiker_id = ?').get(idT).saldo;
+  const verbT = () => db.prepare('SELECT COUNT(*) AS n FROM verbruik WHERE gebruiker_id = ?').get(idT).n;
+  const dagV = db.prepare('SELECT COALESCE(SUM(usd),0) AS u FROM verbruik WHERE gebruiker_id = 0').get().u;
+  const voorSaldo = saldoT();
+  // Twee advertenties met bevestigde link: te weinig, dus onvoldoende
+  const hoofd = bewaar;
+  anthropicAntwoord = (b) => b.system.startsWith('Je leest veilingkavels') ? hoofd(b) : { content: STAP2_BRONNEN.concat([{ type: 'text', text: JSON.stringify(Object.assign({}, STAP2, { tweedehands: STAP2.tweedehands.slice(0, 2) })) }]), stop_reason: 'end_turn', usage: { input_tokens: 40000, output_tokens: 900 } };
+  let rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7001', hergebruik: false }, tkT);
+  check('Onvoldoende uitkomst: 200 met geen advies, tegoed niet afgeschreven', rr.status === 200 && rr.data.prijzen.betrouwbaarheid.niveau === 'onvoldoende' && rr.data.tegoed_terug === true && saldoT() === voorSaldo && rr.data.verbruik.tegoed === voorSaldo, rr.data.verbruik);
+  check('Onvoldoende uitkomst: melding aan de klant, geen verbruik op naam, AI-kosten wel in het dagbudget', rr.data.waarschuwingen.some(w => /niet van je tegoed afgegaan/.test(w)) && verbT() === 0 && db.prepare('SELECT COALESCE(SUM(usd),0) AS u FROM verbruik WHERE gebruiker_id = 0').get().u > dagV);
+  // Een voldoende betrouwbare analyse telt wel, ook als het advies "niet kopen" is
+  anthropicAntwoord = hoofd;
+  rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7002', hergebruik: false }, tkT);
+  check('Voldoende betrouwbaar: tegoed wel afgeschreven', rr.status === 200 && rr.data.tegoed_terug === false && saldoT() === voorSaldo - 1 && verbT() === 1, rr.data.verbruik);
+  // Technische fout: tegoed terug
+  anthropicAntwoord = (b) => b.system.startsWith('Je leest veilingkavels') ? hoofd(b) : { content: [{ type: 'text', text: 'geen json' }], stop_reason: 'end_turn', usage: { input_tokens: 1000, output_tokens: 10 } };
+  rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7003', hergebruik: false }, tkT);
+  check('Technische fout: tegoed blijft ongemoeid', rr.status >= 400 && saldoT() === voorSaldo - 1 && verbT() === 1, rr.status);
+  anthropicAntwoord = hoofd;
+  // Leeg API-tegoed: duidelijke melding, mail naar de eigenaar, klant niet de schuld
+  const mailsVoor = aanroepen.filter(a => a.url.includes('resend') && JSON.parse(a.opt.body).to[0] === 'eigenaar@test.nl').length;
+  const misluktVoor = db.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = ?").get('mislukt:' + idT).n;
+  const saldoVoor = saldoT();
+  anthropicAntwoord = () => ({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } });
+  rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7004', hergebruik: false }, tkT);
+  const mailsNa = aanroepen.filter(a => a.url.includes('resend') && JSON.parse(a.opt.body).to[0] === 'eigenaar@test.nl');
+  check('Leeg API-tegoed: 503 met duidelijke tekst, tegoed klant ongemoeid', rr.status === 503 && /tijdelijk niet beschikbaar/.test(rr.data.fout) && saldoT() === saldoVoor, rr.data);
+  check('Leeg API-tegoed: e-mail naar de eigenaar', mailsNa.length === mailsVoor + 1 && /API-tegoed/.test(JSON.parse(mailsNa.pop().opt.body).subject));
+  check('Leeg API-tegoed telt niet mee voor de "even wachten"-beveiliging van de klant', db.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = ?").get('mislukt:' + idT).n === misluktVoor);
+  // Hooguit 5 analyses zonder advies per 24 uur
+  anthropicAntwoord = hoofd;
+  const nOnv = () => db.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = ?").get('onvoldoende:' + idT).n;
+  for (let i = nOnv(); i < 5; i++) db.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').run('onvoldoende:' + idT, Date.now() - 1000 * (i + 1));
+  rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7005', hergebruik: false }, tkT);
+  check('Na 5 "onvoldoendes" in 24 uur → 429, tegoed ongemoeid', rr.status === 429 && /morgen/.test(rr.data.fout) && saldoT() === saldoVoor, rr.data);
+  db.prepare('DELETE FROM pogingen WHERE email = ?').run('onvoldoende:' + idT);
+}
+
 // ── 20. Agenda-abonnement ──
 const ra = await api('POST', '/api/registreer', { email: 'agenda@voorbeeld.nl', wachtwoord: 'geheim123' });
 await bevestig(ra.data.token, 'agenda@voorbeeld.nl');
@@ -729,10 +763,10 @@ const idR = db.prepare("SELECT id FROM gebruikers WHERE email = 'terug@voorbeeld
 const saldoR = () => db.prepare('SELECT saldo FROM tegoed WHERE gebruiker_id = ?').get(idR).saldo;
 const voorR = saldoR();
 await webhook({ type: 'checkout.session.completed', data: { object: { id: 'cs_terug_1', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_terug_1', client_reference_id: String(idR), metadata: { bundel: 'b25', gebruiker_id: String(idR) } } } });
-check('Bundel bijgeschreven met betaalnummer', saldoR() === voorR + 25 && db.prepare("SELECT betaling FROM aankopen WHERE stripe_sessie = 'cs_terug_1'").get().betaling === 'pi_terug_1');
+check('Bundel bijgeschreven met betaalnummer', saldoR() === voorR + 20 && db.prepare("SELECT betaling FROM aankopen WHERE stripe_sessie = 'cs_terug_1'").get().betaling === 'pi_terug_1');
 await webhook({ type: 'charge.refunded', data: { object: { id: 'ch_1', payment_intent: 'pi_terug_1', amount: 499, amount_refunded: 499 } } });
 await webhook({ type: 'charge.refunded', data: { object: { id: 'ch_1', payment_intent: 'pi_terug_1', amount: 499, amount_refunded: 499 } } });
-check('Terugbetaald: de 25 analyses gaan er één keer af', saldoR() === voorR, saldoR());
+check('Terugbetaald: de 20 analyses gaan er één keer af', saldoR() === voorR, saldoR());
 await webhook({ type: 'checkout.session.completed', data: { object: { id: 'cs_terug_2', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_terug_2', client_reference_id: String(idR), metadata: { bundel: 'b25', gebruiker_id: String(idR) } } } });
 db.prepare('UPDATE tegoed SET saldo = 5 WHERE gebruiker_id = ?').run(idR);
 await webhook({ type: 'charge.dispute.created', data: { object: { id: 'dp_1', payment_intent: 'pi_terug_2', amount: 499 } } });

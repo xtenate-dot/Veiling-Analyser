@@ -14,7 +14,8 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   tweedehands: [
     { platform: 'Marktplaats', titel: 'iPhone 13 128GB blauw', prijs: 575, soort: 'vraagprijs', staat: 'gebruikt', url: 'https://www.marktplaats.nl/v/telecommunicatie/mobiele-telefoons-apple-iphone/m2000000001-iphone-13' },
     { platform: 'eBay', titel: 'iPhone 13 128GB', prijs: 560, soort: 'verkocht', staat: 'gebruikt', url: 'https://www.ebay.nl/itm/1234567890' },
-    { platform: 'Marktplaats', titel: 'iPhone 13 128GB verzonnen', prijs: 640, soort: 'vraagprijs', staat: 'gebruikt', url: 'https://www.marktplaats.nl/v/verzonnen/m999-nep' } ],
+    { platform: 'Marktplaats', titel: 'iPhone 13 128GB verzonnen', prijs: 640, soort: 'vraagprijs', staat: 'gebruikt', url: 'https://www.marktplaats.nl/v/verzonnen/m999-nep' },
+    { platform: 'eBay', titel: 'iPhone 13 128GB zwart', prijs: 575, soort: 'vraagprijs', staat: 'gebruikt', url: 'https://www.ebay.nl/itm/2222222222' } ],
   marktplaats: { laag: 500, gemiddeld: 600, hoog: 700, vertrouwen: 'middel', aantal_vergelijkbaar: 3, tip: 'Foto van batterijstatus', verkooptijd: '1-2 weken', zoekwoorden: ['iphone 13'] },
   ebay: { laag: 520, gemiddeld: 560, hoog: 610, vertrouwen: 'middel', tip: '', verkooptijd: '', keywords: [] }, partij: null,
   toelichting: 'Op basis van 2 vraagprijzen en 1 verkocht item.', aandachtspunten: ['Controleer iCloud-slot'] };
@@ -47,6 +48,7 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
           { type: 'server_tool_use', id: 'srv_2', name: 'web_search', input: { query: 'iPhone 13 128GB marktplaats' } },
           { type: 'web_search_tool_result', tool_use_id: 'srv_2', content: [
             { type: 'web_search_result', url: 'https://www.ebay.nl/itm/1234567890', title: 'iPhone 13 eBay', encrypted_content: 'x', page_age: null },
+            { type: 'web_search_result', url: 'https://www.ebay.nl/itm/2222222222', title: 'iPhone 13 zwart eBay', encrypted_content: 'x', page_age: null },
             { type: 'web_search_result', url: 'https://www.coolblue.nl/product/123/iphone-13.html', title: 'Coolblue iPhone 13', encrypted_content: 'y', page_age: null } ] } ];
       } else {
         content = [
@@ -64,8 +66,10 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
 
   await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
   await page.goto(APP);
-  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('hnvi_apikey', 'sk-ant-test'); });
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('hnvi_apikey', 'sk-ant-test'); localStorage.setItem('va_instellingen', JSON.stringify({ doelmarge: 0.2, verkoopkosten: 0, model: 'claude-haiku-5-5' })); });
   await page.reload();
+
+  check('Standaard zoekt Sonnet de prijzen (Haiku leest alleen de kavelpagina)', await page.evaluate(() => INST_STD.model === 'claude-sonnet-5-5' && MODEL_PAGINA === 'claude-haiku-5-5'));
 
   // ── 1. Rekenfuncties ──
   const r = await page.evaluate(() => {
@@ -110,7 +114,7 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   check('Drie API-verzoeken (pagina + prijzen met pause_turn)', verzoeken.length === 3, verzoeken.length);
   const vervolg = verzoeken[2];
   check('pause_turn: assistent-inhoud ongewijzigd teruggestuurd', vervolg.messages.length === 2 && vervolg.messages[1].role === 'assistant' && vervolg.messages[1].content.length === 2 && vervolg.messages[1].content[1].content[0].encrypted_content === 'x');
-  check('Standaard overal Claude Haiku 5.5 (zuinig)', verzoeken.every(b => b.model === 'claude-haiku-5-5'), verzoeken.map(b => b.model));
+  check('Gekozen model Haiku wordt voor alles gebruikt', verzoeken.every(b => b.model === 'claude-haiku-5-5'), verzoeken.map(b => b.model));
   check('Limieten zonder server: pagina 2×10k + 1 zoek, prijzen 3×6k + 1 zoek', JSON.stringify(verzoeken[0].tools.map(t => [t.max_uses, t.max_content_tokens || 0])) === '[[2,10000],[1,0]]' && JSON.stringify(verzoeken[1].tools.map(t => [t.max_uses, t.max_content_tokens || 0])) === '[[3,6000],[1,0]]');
   check('Kosten: $0,00225 + $0,0131 + $0,0625 (>100k = hoog tarief) = $0,07785', Math.abs(k.api_usd - 0.07785) < 1e-12, k.api_usd);
   check('Tools: web_fetch_20250910 + web_search_20250305', verzoeken[0].tools.map(t => t.type).join() === 'web_fetch_20250910,web_search_20250305');
@@ -134,6 +138,16 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   check('Nieuwprijs-link bevestigd', k.prijzen.nieuwprijs_bevestigd === true);
   check('Mediaan advertenties €575', k.prijzen.mediaan_advertenties === 575, k.prijzen.mediaan_advertenties);
   check('Veilinghuisnaam van de pagina', k.veiling === 'Testveiling', k.veiling);
+  check('Linksoort: losse advertentie herkend', th[0].link_soort === 'advertentie' && th[1].link_soort === 'advertentie', th.map(x => x.link_soort));
+  const zpHtml = await page.evaluate(() => {
+    var k = kavels[0], oud = JSON.stringify(k.prijzen.tweedehands);
+    k.prijzen.tweedehands[0].url = 'https://www.marktplaats.nl/l/telecommunicatie/q/iphone+13+128gb/'; k.prijzen.tweedehands[0].link_soort = 'zoekpagina';
+    toonAnalyseResultaat(k, true);
+    var h = document.getElementById('analyse-result').innerHTML;
+    k.prijzen.tweedehands = JSON.parse(oud); toonAnalyseResultaat(k, true);
+    return h;
+  });
+  check('Zoekpagina krijgt het label "Bekijk resultaten op Marktplaats" en "Zoekpagina"', /Bekijk resultaten op Marktplaats/.test(zpHtml) && /Zoekpagina/.test(zpHtml));
   const html = await page.innerHTML('#analyse-result');
   check('Resultaat toont "niet bevestigd"-label', html.indexOf('niet bevestigd') !== -1);
   check('Resultaat toont vaste kosten en bron', html.indexOf('Vaste kosten per kavel') !== -1 && html.indexOf('van de kavelpagina') !== -1);
@@ -168,6 +182,18 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   check('Verkoopkosten tellen mee in marge', Math.abs(k2.kosten.marge - 158.635) < 1e-9, k2.kosten.marge);
   check('Marge 26% < 30% → Twijfel', k2.advies === 'twijfel', k2.advies);
   check('Max bod bij 30% en €10: floor((420-10-3,025)/1,4278) = 285', k2.maxBod === 285, k2.maxBod);
+
+  // Fase 3: verzending, reparatie en platformkosten tellen mee
+  await page.evaluate(() => { bewaarInst({ doelmarge: 0.30, verkoopkosten: 10, verzend: 15, reparatie: 20, platform: 0.1, model: 'claude-sonnet-5-5' }); herberekenKosten(kavels[0]); });
+  const k2b = await page.evaluate(() => ({ vk: kavels[0].kosten.verkoopkosten, max: kavels[0].maxBod, verw: Math.floor(bodVoorTotaal(600 * 0.7 - 105, tariefVan(kavels[0]))) }));
+  check('Verzending, reparatie en 10% platformkosten: €105 verkoopkosten', k2b.vk === 105, k2b);
+  check('Max bod houdt rekening met alle verkoopkosten', k2b.max === k2b.verw && k2b.max < 285, k2b);
+  const k2c = await page.evaluate(() => { const k = kavels[0], bod0 = k.huidig_bod, mx = k.maxBod, r = {};
+    k.huidig_bod = mx; herberekenKosten(k); r.opMax = k.kosten.marge / verkoopprijsVan(k);
+    k.huidig_bod = mx + 1; herberekenKosten(k); r.opMax1 = k.kosten.marge / verkoopprijsVan(k); r.vk = k.kosten.verkoopkosten;
+    k.huidig_bod = bod0; herberekenKosten(k); return r; });
+  check('Winst bij het max bod haalt de gewenste 30% na alle kosten (niets dubbel afgetrokken); €1 meer niet meer', k2c.opMax >= 0.3 - 1e-9 && k2c.opMax1 < 0.3 && k2c.vk === 105, k2c);
+  await page.evaluate(() => { bewaarInst({ doelmarge: 0.30, verkoopkosten: 10, model: 'claude-sonnet-5-5' }); herberekenKosten(kavels[0]); });
 
   // ── 4. Kosten van één kavel aanpassen via de dialoog ──
   await page.waitForFunction(() => !document.getElementById('modal').classList.contains('open'));
@@ -221,7 +247,9 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   check('Knop Sluiten sluit het venster wel', !(await page.evaluate(() => document.getElementById('modal').classList.contains('open'))));
   await page.evaluate(() => openBatch());
   await page.mouse.click(5, 5);
-  check('Leeg venster sluit nog gewoon door ernaast te klikken', !(await page.evaluate(() => document.getElementById('modal').classList.contains('open'))));
+  check('Ook een leeg venster sluit niet door ernaast te klikken', await page.evaluate(() => document.getElementById('modal').classList.contains('open')));
+  await page.click('#modal-actions .btn-secondary');
+  check('Het venster sluit wel met de knop', !(await page.evaluate(() => document.getElementById('modal').classList.contains('open'))));
   // Laatst geplakte lijst blijft bewaard en kan gewist worden
   await page.evaluate(() => openBatch());
   await page.fill('#batch-links', 'https://www.testveiling.nl/kavel/11\nhttps://www.testveiling.nl/kavel/12');

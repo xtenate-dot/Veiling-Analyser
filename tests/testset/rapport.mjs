@@ -39,6 +39,8 @@ const leegZoek = data.filter(r => (r.zoeklog || []).some(z => z.soort === 'zoeke
 o.push('- Analyses met een geslaagde zoekopdracht zonder resultaten: ' + leegZoek.length + '.');
 const tweede = data.filter(r => r.tweede_ronde);
 o.push('- Analyses met een tweede zoekronde: ' + tweede.length + (tweede.length ? ' (' + tweede.map(r => r.id + ' ' + r.model + ': ' + (r.tweede_ronde_info || ('mislukt: ' + r.tweede_ronde_fout))).join('; ') + ')' : '') + '.');
+const esc = data.filter(r => r.model_info && r.model_info.uitgevoerd);
+if (esc.length) o.push('- Automatisch doorgeschakeld naar een grondiger model: ' + esc.length + ' (' + esc.map(r => r.id + ': ' + r.model_info.eerste.niveau + '/' + r.model_info.eerste.passend + ' passend -> ' + r.model_info.tweede.niveau + '/' + r.model_info.tweede.passend + ' passend, gekozen ' + r.model_info.gekozen).join('; ') + ').');
 const overgeslagen = data.filter(r => r.tweede_ronde_overgeslagen);
 if (overgeslagen.length) o.push('- Tweede ronde overgeslagen wegens kostenbudget: ' + overgeslagen.map(r => r.id + ' ' + r.model + ' (' + r.tweede_ronde_overgeslagen + ')').join('; ') + '.');
 o.push('Alle kosten zijn gemeten uit de API-gegevens. De klassen B en D zijn een automatische indeling; of een afkeuring terecht was moet per product met de lijst van vergelijkingen worden nagekeken.\n');
@@ -73,6 +75,8 @@ for (const id of ids) {
     const hosts = {}; bronnen.forEach(b => hosts[host(b.url)] = (hosts[host(b.url)] || 0) + 1);
     const metUrl = r.vergelijkbaar.filter(a => a.url), zonderUrl = r.vergelijkbaar.length - metUrl.length;
     o.push(`Links: ${metUrl.filter(a => a.bevestigd).length} van ${metUrl.length} advertenties met link bevestigd; ${zonderUrl} zonder link. Het model zag ${bronnen.length} webadressen: ${Object.entries(hosts).map(([h, n]) => h + ' (' + n + ')').join(', ') || 'geen'}.`);
+    const nZoek = metUrl.filter(a => a.link_soort === 'zoekpagina').length;
+    o.push(`Linksoort: ${metUrl.length - nZoek} losse advertentie(s), ${nZoek} zoekpagina(s) (een zoekpagina toont de prijs maar is geen link naar de advertentie zelf).`);
     metUrl.filter(a => !a.bevestigd).slice(0, 4).forEach(a => {
       const zelfde = bronnen.filter(b => host(b.url) === host(a.url));
       o.push(`- Niet bevestigd: ${a.url} | webadressen van dezelfde site die het model zag: ${zelfde.length}${zelfde.length ? ' (bijvoorbeeld ' + zelfde.slice(0, 2).map(b => b.url).join(' ; ') + ')' : ''}`);
@@ -84,8 +88,8 @@ for (const id of ids) {
     if (r.boekhouding) o.push(`Kosten: boekhouding ${usd(r.boekhouding.usd)} over ${r.boekhouding.verzoeken} verzoeken en ${r.boekhouding.zoekopdrachten} zoekopdrachten; onafhankelijke telling ${usd(r.kosten_controle_usd)}${r.boekhouding.fouten.length ? '; API-fouten: ' + r.boekhouding.fouten.map(f => (f.status || f.soort) + ' ' + f.melding).join(', ') : ''}.`);
     o.push(`\n${r.model}: ${r.vergelijkbaar.length} gevonden, ${r.betrouwbaarheid.passend} passend volgens de code, ${r.betrouwbaarheid.verkocht} verkocht.`);
     if (r.vergelijkbaar.length) {
-      o.push('\n| Titel | Staat (volgens het model) | Soort | Prijs | Platform | Datum | Link bevestigd | Past (code) | Reden en detail van afkeuring |\n|---|---|---|---|---|---|---|---|---|');
-      r.vergelijkbaar.forEach(a => o.push(`| ${String(a.titel).replace(/\|/g, '/')} | ${String(a.staat || '').replace(/\|/g, '/') || '-'} | ${a.soort} | ${eur(a.prijs)} | ${a.platform} | ${a.datum || '?'} | ${a.bevestigd ? 'ja' : 'nee'} | ${a.past === true ? 'ja' : a.past === false ? 'nee' : 'n.v.t.'} | ${a.afkeur ? a.afkeur + (a.afkeur_detail ? ': ' + String(a.afkeur_detail).replace(/\|/g, '/') : '') : ''} |`));
+      o.push('\n| Titel | Staat (volgens het model) | Soort | Prijs | Platform | Datum | Link bevestigd | Past (code) | Reden en detail van afkeuring | Link |\n|---|---|---|---|---|---|---|---|---|---|');
+      r.vergelijkbaar.forEach(a => o.push(`| ${String(a.titel).replace(/\|/g, '/')} | ${String(a.staat || '').replace(/\|/g, '/') || '-'} | ${a.soort} | ${eur(a.prijs)} | ${a.platform} | ${a.datum || '?'} | ${a.bevestigd ? 'ja' : 'nee'} | ${a.past === true ? 'ja' : a.past === false ? 'nee' : 'n.v.t.'} | ${a.afkeur ? a.afkeur + (a.afkeur_detail ? ': ' + String(a.afkeur_detail).replace(/\|/g, '/') : '') : ''} | ${a.url || '-'} |`));
     }
   }
   o.push('');

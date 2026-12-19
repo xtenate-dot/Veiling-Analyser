@@ -345,7 +345,7 @@ t('T19 Pokémon: veilingkavel + één passende advertentie = onvoldoende, reden 
 t('T19 Pokémon: een te algemeen product (niet te toetsen) heeft minstens 5 passende advertenties nodig', () => {
   const drie = [ad('Pokemon Scarlet Violet booster pack Japans', 7), ad('Pokémon booster pack Japans Scarlet Violet', 8), ad('Pokemon Japans Scarlet Violet booster pack sealed', 9)];
   const b3 = K.berekenBetrouwbaarheid(pr(drie, { marktplaats: { gemiddeld: 8 } }), null, T19, T19, nu);
-  assert.strictEqual(b3.aantal_passend, 3); assert.strictEqual(b3.niveau, 'onvoldoende'); assert.ok(/te algemeen/.test(b3.weigerreden), b3.reden);
+  assert.strictEqual(b3.aantal_passend, 3); assert.strictEqual(b3.niveau, 'onvoldoende'); assert.ok(/geen typenummer of uitvoering vaststellen/.test(b3.weigerreden), b3.reden);
   const vijf = drie.concat([ad('Pokemon booster pack Japans Scarlet Violet nieuw', 8), ad('Japans Pokemon Scarlet Violet booster pack', 9)]);
   const b5 = K.berekenBetrouwbaarheid(pr(vijf, { marktplaats: { gemiddeld: 8 } }), null, T19, T19, nu);
   assert.notStrictEqual(b5.niveau, 'onvoldoende');
@@ -417,4 +417,124 @@ t('onvoldoende bij minder dan 3: willekeurige invoer geeft nooit advies (eigensc
     if (b.niveau !== 'onvoldoende') assert.ok(b.aantal_passend >= 3 && b.weigerreden === null);
   }
 });
+
+// ── Fase 2b: typenummer gaat voor op maat-/vermogensgegevens, en afmetingen alleen maken een product niet toetsbaar ──────────
+t('typecode: wat is een typenummer en wat een maat- of vermogensgegeven', () => {
+  ['dcd791', 'qe55q60b', 'dhp484', '75192', '70114', 'gsr18v55'].forEach(x => assert.ok(K.isTypecode(x), x));
+  ['13', '128gb', '18v', '5ah', '180x90', 'm3', 'ps5', 'a2918', '2023', '4k'].forEach(x => assert.ok(!K.isTypecode(x), x));
+  ['18v', '5ah', '65cm', '100x58x201', '180x90', '180x90cm', '2000w', '50hz'].forEach(x => assert.ok(K.isSpecMaat(x), x));
+  ['128gb', '13', '256gb', 'dcd791', '1tb'].forEach(x => assert.ok(!K.isSpecMaat(x), x));
+});
+const dewalt = () => K.matchEisen({ merk: 'DeWalt', model: 'DCD791 accuboormachine 18V', variant: '' }, null, '');
+t('typecode: DeWalt DCD791 zonder "18V" of met "XR Brushless" in de titel past nu wel', () => {
+  const e = dewalt();
+  ['DeWalt DCD791 met accu 5Ah', 'Dewalt Accuboormachine DCD791 - zo goed als nieuw', 'DeWalt DCD791 Accuboormachine 18V XR Brushless', 'DeWalt DCD791 body'].forEach(z => assert.strictEqual(K.toetsEisen(z, e).past, true, z));
+});
+t('typecode: een ander typenummer of een titel zonder typenummer blijft afgekeurd', () => {
+  const e = dewalt();
+  assert.strictEqual(K.toetsEisen('DeWalt DCD796 accuboormachine 18V', e).past, false);
+  assert.strictEqual(K.toetsEisen('DeWalt accuboormachine 18V 5Ah', e).past, false);
+  assert.strictEqual(K.toetsEisen('DeWalt boormachine 18V XR', e).past, false);
+});
+t('typecode: zonder typenummer blijft elk getal een eis (iPhone, Playmobil, IKEA)', () => {
+  const ip = K.matchEisen({ merk: 'Apple', model: 'iPhone 13', variant: '128GB' }, null, '');
+  assert.strictEqual(K.toetsEisen('Apple iPhone 13 zwart', ip).past, false); // opslag blijft een eis
+  assert.strictEqual(K.toetsEisen('Apple iPhone 13 128GB zwart', ip).past, true);
+  const pm = K.matchEisen({ merk: 'Playmobil', model: '70114 Piratenschip' }, null, '');
+  assert.strictEqual(K.toetsEisen('Playmobil Piratenschip compleet', pm).past, false); // zonder typenummer in de titel kunnen we het niet controleren
+  assert.strictEqual(K.toetsEisen('Playmobil 70114 Piratenschip', pm).past, true);
+  const pax = K.matchEisen({ merk: 'IKEA', model: 'PAX kledingkast 100x58x201 cm' }, null, '');
+  assert.strictEqual(K.toetsEisen('IKEA PAX kledingkast', pax).past, false);
+});
+t('typecode: xr bij een iPhone (geen typecode) blijft een andere uitvoering', () => {
+  const e = K.matchEisen({ merk: 'Apple', model: 'iPhone 11', variant: '' }, null, '');
+  assert.strictEqual(K.toetsEisen('Apple iPhone 11 XR 64GB', e).past, false);
+});
+t('merkloos product met alleen afmetingen is niet toetsbaar en heeft minstens 5 passende advertenties nodig (T23)', () => {
+  const T23 = 'Eikenhouten eettafel 180x90 cm, merk onbekend, gebruikt';
+  const vier = [ad('Massief eiken eettafel 180x90 cm', 120), ad('Zo goed als nieuw eettafel 180x90 cm in goede staat', 50), ad('Houten eettafel 180x90 cm (licht eiken)', 50), ad('Eikenhouten tafel 180x90 cm, mooi in de lak', 75)];
+  const b4 = K.berekenBetrouwbaarheid(pr(vier, { marktplaats: { gemiddeld: 60 } }), null, T23, T23, nu);
+  assert.strictEqual(b4.niveau, 'onvoldoende'); assert.ok(/geen typenummer of uitvoering vaststellen/.test(b4.weigerreden), b4.reden);
+  const vijf = vier.concat([ad('Eiken eettafel 180x90 cm', 90)]);
+  assert.notStrictEqual(K.berekenBetrouwbaarheid(pr(vijf, { marktplaats: { gemiddeld: 75 } }), null, T23, T23, nu).niveau, 'onvoldoende');
+});
+t('een voltage- of vermogenproduct zonder typenummer is niet toetsbaar', () => {
+  const e = K.matchEisen({ merk: '', model: 'accuboormachine 18V' }, null, '');
+  assert.deepStrictEqual(K.berekenBetrouwbaarheid(pr([ad('accuboormachine 18V a', 50), ad('accuboormachine 18V b', 60), ad('accuboormachine 18V c', 70)], { marktplaats: { gemiddeld: 60 } }), null, 'accuboormachine 18V', 'accuboormachine 18V', nu).niveau, 'onvoldoende');
+  assert.strictEqual(K.toetsEisen('boormachine', e).past, null); // niet te toetsen: de advertentie wordt niet afgekeurd, maar er zijn dan 5 passende nodig
+});
+t('fase 3: minder dan 3 advertenties met bevestigde link geeft geen advies, ook met 6 passende', () => {
+  const ads = [1, 2, 3, 4, 5, 6].map(i => ad('DeWalt DCD791 ' + i, 200 + i * 5, 'vraagprijs', { bevestigd: i <= 2 }));
+  const b = K.berekenBetrouwbaarheid(pr(ads), pagina, 'x', '', nu);
+  assert.strictEqual(b.niveau, 'onvoldoende'); assert.ok(/controleerbare bronnen/.test(b.weigerreden), b.reden);
+});
+t('fase 3: precies 3 bevestigde links van 6 passende volstaat', () => {
+  const ads = [1, 2, 3, 4, 5, 6].map(i => ad('DeWalt DCD791 ' + i, 200 + i * 5, 'vraagprijs', { bevestigd: i <= 3 }));
+  assert.notStrictEqual(K.berekenBetrouwbaarheid(pr(ads), pagina, 'x', '', nu).niveau, 'onvoldoende');
+});
+t('fase 3: merkloos product met 5 bevestigde advertenties maar prijzen 3x uiteen: geen advies (T23)', () => {
+  const T23 = 'Eikenhouten eettafel 180x90 cm, merk onbekend, gebruikt';
+  const vijf = [75, 150, 50, 50, 120].map((p, i) => ad('Eiken eettafel 180x90 cm ' + i, p));
+  const b = K.berekenBetrouwbaarheid(pr(vijf, { marktplaats: { gemiddeld: 80 } }), null, T23, T23, nu);
+  assert.strictEqual(b.niveau, 'onvoldoende'); assert.ok(/geen typenummer of uitvoering vaststellen/.test(b.weigerreden), b.reden);
+});
+t('fase 3: merkloos product met 5 advertenties maar slechts 4 bevestigd: geen advies', () => {
+  const T23 = 'Eikenhouten eettafel 180x90 cm, merk onbekend, gebruikt';
+  const vijf = [80, 90, 100, 85, 95].map((p, i) => ad('Eiken eettafel 180x90 cm ' + i, p, 'vraagprijs', { bevestigd: i < 4 }));
+  assert.strictEqual(K.berekenBetrouwbaarheid(pr(vijf, { marktplaats: { gemiddeld: 90 } }), null, T23, T23, nu).niveau, 'onvoldoende');
+});
+t('fase 3: link zonder URL wordt alleen hersteld bij een eenduidige titel uit de zoekresultaten', () => {
+  const bronnen = [{ url: 'https://www.marktplaats.nl/a/1', titel: 'Dewalt DCD791 met accu 5ah' }, { url: 'https://www.marktplaats.nl/a/2', titel: 'Twee keer dezelfde titel' }, { url: 'https://www.marktplaats.nl/a/3', titel: 'Twee keer dezelfde titel' }];
+  const lijst = [{ titel: 'Dewalt DCD791 met accu 5ah (Den Haag)', prijs: 135, url: null, bevestigd: false }, { titel: 'Twee keer dezelfde titel', prijs: 100, url: null, bevestigd: false }, { titel: 'Heel andere advertentie die niet bestaat', prijs: 90, url: null, bevestigd: false }];
+  K.herstelLinks(lijst, bronnen);
+  assert.strictEqual(lijst[0].url, 'https://www.marktplaats.nl/a/1'); assert.strictEqual(lijst[0].bevestigd, true); assert.strictEqual(lijst[0].url_hersteld, true);
+  assert.strictEqual(lijst[1].url, null); assert.strictEqual(lijst[2].url, null); assert.strictEqual(lijst[2].bevestigd, false);
+});
+t('fase 3: webwinkels voor nieuwe producten tellen niet als tweedehands vergelijking', () => {
+  const ads = [ad('DeWalt DCD791 a', 150, 'vraagprijs', { url: 'https://www.coolblue.nl/product/1' , platform: 'Coolblue' }), ad('DeWalt DCD791 b', 140), ad('DeWalt DCD791 c', 145), ad('DeWalt DCD791 d', 150)];
+  const b = K.berekenBetrouwbaarheid(pr(ads), pagina, 'x', '', nu);
+  assert.strictEqual(b.aantal_passend, 3); assert.strictEqual(ads[0].afkeur, 'nieuwe webwinkel');
+});
+t('fase 3: nieuw en gebruikt worden niet vermengd, in beide richtingen', () => {
+  const gebruiktPag = Object.assign({}, pagina, { staat: 'gebruikt' });
+  const ads = [ad('DeWalt DCD791 gloednieuw in doos', 200, 'vraagprijs', { staat: 'nieuw' }), ad('DeWalt DCD791 a', 140, 'vraagprijs', { staat: 'gebruikt' }), ad('DeWalt DCD791 b', 130, 'vraagprijs', { staat: 'zo goed als nieuw' }), ad('DeWalt DCD791 met nieuwe accu', 150, 'vraagprijs', { staat: '' })];
+  K.berekenBetrouwbaarheid(pr(ads), gebruiktPag, 'x', '', nu);
+  assert.strictEqual(ads[0].afkeur, 'nieuw aangeboden (kavel is gebruikt)');
+  assert.strictEqual(ads[1].afkeur, null); assert.strictEqual(ads[2].afkeur, null); assert.strictEqual(ads[3].afkeur, null); // "zo goed als nieuw" en "nieuwe accu" blijven tweedehands
+  const nieuwPag = Object.assign({}, pagina, { staat: 'nieuw in doos' });
+  const ads2 = [ad('DeWalt DCD791 nieuw in doos', 200, 'vraagprijs', { staat: 'nieuw' }), ad('DeWalt DCD791 gebruikt', 120, 'vraagprijs', { staat: 'gebruikt' })];
+  K.berekenBetrouwbaarheid(pr(ads2), nieuwPag, 'x', '', nu);
+  assert.strictEqual(ads2[0].afkeur, null); assert.strictEqual(ads2[1].afkeur, 'gebruikt aangeboden (kavel is nieuw)');
+});
+t('fase 3: nieuwprijs van een tweedehandssite wordt genegeerd; winkels met bevestigde link worden bewaard', () => {
+  const r = { bevestigd: u => /coolblue|bol\.com/.test(u), bronnen: [], zoekvragen: [] };
+  const p1 = K.normPrijzen({ nieuwprijs: 99, nieuwprijs_url: 'https://www.marktplaats.nl/v/x', marktplaats: { gemiddeld: 50 }, tweedehands: [] }, r, true);
+  assert.strictEqual(p1.nieuwprijs, null); assert.ok(p1.controles.some(c => /genegeerd/.test(c)));
+  const p2 = K.normPrijzen({ nieuwprijs: 200, nieuwprijs_url: 'https://www.coolblue.nl/p/1', nieuw_winkels: [{ winkel: 'Coolblue', prijs: 200, url: 'https://www.coolblue.nl/p/1' }, { winkel: 'bol', prijs: 210, url: 'https://www.bol.com/p/2' }, { winkel: 'Verzonnen', prijs: 150, url: 'https://www.ebay.nl/itm/1' }], marktplaats: { gemiddeld: 100 }, tweedehands: [] }, r, true);
+  assert.strictEqual(p2.nieuw_winkels.length, 2); assert.ok(p2.nieuw_winkels.every(w => w.bevestigd)); assert.ok(!p2.controles.some(c => /minder dan twee winkels/.test(c)));
+  const p3 = K.normPrijzen({ nieuwprijs: 200, nieuwprijs_url: 'https://www.coolblue.nl/p/1', marktplaats: { gemiddeld: 100 }, tweedehands: [] }, r, true);
+  assert.ok(p3.controles.some(c => /minder dan twee winkels/.test(c)));
+});
+t('Btw-regeling van de pagina: margeregeling alleen met letterlijke bron in de paginatekst', () => {
+  const pagina = 'Kavel 5. Dit kavel wordt verkocht onder de margeregeling. Opgeld 19%.';
+  const ok = K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'opgeld', bron: 'verkocht onder de margeregeling' }, pagina);
+  assert.strictEqual(ok.btw_regeling, 'opgeld'); assert.strictEqual(ok.regeling_onbewezen, false);
+  const geenCitaat = K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'opgeld', bron: '' }, pagina);
+  assert.strictEqual(geenCitaat.btw_regeling, null); assert.strictEqual(geenCitaat.regeling_onbewezen, true);
+  const nietOpPagina = K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'opgeld', bron: 'margeregeling van toepassing' }, 'Opgeld 19% excl. btw');
+  assert.strictEqual(nietOpPagina.btw_regeling, null);
+  const zonderPagina = K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'opgeld', bron: 'margeregeling' }, null);
+  assert.strictEqual(zonderPagina.btw_regeling, null);
+  const geen = K.kostenVanPagina({ opgeld_pct: 22.99, vaste_kosten: 5, btw_regeling: 'geen', bron: 'geen btw' }, 'tekst zonder regeling');
+  assert.strictEqual(geen.btw_regeling, null); assert.strictEqual(geen.opgeld_pct, null); assert.strictEqual(geen.vaste_kosten, null);
+  const vol = K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'volledig', bron: '' }, pagina);
+  assert.strictEqual(vol.btw_regeling, 'volledig');
+});
+t('Linksoort: losse advertentie of zoekpagina', () => {
+  assert.strictEqual(K.linkSoort('https://www.marktplaats.nl/l/telecommunicatie/q/iphone+13+128gb/'), 'zoekpagina');
+  assert.strictEqual(K.linkSoort('https://www.marktplaats.nl/v/audio/koptelefoons/m2414'), 'advertentie');
+  assert.strictEqual(K.linkSoort('https://www.ebay.nl/itm/12345'), 'advertentie');
+  assert.strictEqual(K.linkSoort('https://www.ebay.nl/sch/i.html?_nkw=x'), 'zoekpagina');
+});
 console.log(n + ' tests ok');
+

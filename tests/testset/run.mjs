@@ -15,10 +15,10 @@ globalThis.global = globalThis;
 require('../../kern.js');
 const K = globalThis.VAKern;
 const arg = (n, d) => { const i = process.argv.indexOf('--' + n); return i < 0 ? d : (process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true); };
-const MODELLEN = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5' };
+const MODELLEN = { haiku: 'claude-haiku-5-5', sonnet: 'claude-sonnet-5-5', auto: 'auto (haiku, bij twijfel sonnet)' };
 const mock = !!arg('mock', false);
 const keuze = mock ? 'haiku' : arg('model', 'both');
-if (!mock && keuze !== 'both' && !MODELLEN[keuze]) { console.error('--model moet haiku, sonnet of both zijn'); process.exit(1); }
+if (!mock && keuze !== 'both' && !MODELLEN[keuze]) { console.error('--model moet haiku, sonnet, auto of both zijn'); process.exit(1); }
 const lijst = keuze === 'both' ? ['haiku', 'sonnet'] : [keuze];
 const alle = JSON.parse(readFileSync(new URL('./producten.json', import.meta.url))).producten;
 let set;
@@ -82,7 +82,7 @@ buiten: for (const naam of lijst) {
     const t0 = Date.now(); tel = nieuweTel();
     let rec = { id: p.id, categorie: p.categorie, invoer: p.invoer, model: MODELLEN[naam], mock: mock || undefined };
     try {
-      const res = await K.analyseer({ url: '', extra: p.invoer, hergebruik: false }, { anthropic, modelPagina: MODELLEN.haiku, modelPrijzen: MODELLEN[naam], cacheLees: null, cacheSchrijf: null, maxUsdPerAnalyse: MAX_USD_ANALYSE });
+      const res = await K.analyseer({ url: '', extra: p.invoer, hergebruik: false }, { anthropic, modelPagina: MODELLEN.haiku, modelPrijzen: naam === 'auto' ? MODELLEN.haiku : MODELLEN[naam], modelEscalatie: naam === 'auto' ? MODELLEN.sonnet : null, cacheLees: null, cacheSchrijf: null, maxUsdPerAnalyse: MAX_USD_ANALYSE });
       const pr = res.prijzen, b = pr.betrouwbaarheid, mp = pr.marktplaats;
       const gem = b.niveau === 'onvoldoende' ? null : mp.gemiddeld;
       const ref = p.referentie && p.referentie.verkoopprijs_eur;
@@ -90,14 +90,14 @@ buiten: for (const naam of lijst) {
         live: pr.live !== false, // false = zoeken lukte niet en het model schatte zonder internet: niet bruikbaar voor de kwaliteitsbeoordeling
         ai_productnaam: pr.productnaam,
         herkend: { naam: res.herkenning.naam, ai_naam_klopt: p.verwacht_model ? String(p.verwacht_model).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length >= 2).every(w => norm(pr.productnaam).includes(w)) : null, zekerheid: res.herkenning.zekerheid },
-        vergelijkbaar: pr.tweedehands.map(a => ({ titel: a.titel, prijs: a.prijs, soort: a.soort, platform: a.platform, staat: a.staat, datum: a.datum, url: a.url, bevestigd: a.bevestigd, past: a.past, afkeur: a.afkeur || null, afkeur_detail: a.afkeur_detail || null })),
+        vergelijkbaar: pr.tweedehands.map(a => ({ titel: a.titel, prijs: a.prijs, soort: a.soort, platform: a.platform, staat: a.staat, datum: a.datum, url: a.url, bevestigd: a.bevestigd, link_soort: a.link_soort, past: a.past, afkeur: a.afkeur || null, afkeur_detail: a.afkeur_detail || null })),
         waarde: { laag: mp.laag, waarschijnlijk: mp.gemiddeld, hoog: mp.hoog, getoond: gem != null },
         betrouwbaarheid: { niveau: b.niveau, score: b.score, ai_zei: mp.vertrouwen_ai, passend: b.aantal_passend, verkocht: b.aantal_verkocht, aantal_gevonden: b.aantal_gevonden, begrensd: b.begrensd, reden: b.reden, weigerreden: b.weigerreden, afgekeurd: b.afgekeurd, kavel_defect: b.kavel_defect, kavel_defect_woord: b.kavel_defect_woord, jaar_eis: b.jaar_eis, factoren: b.factoren },
         max_bod: gem ? Math.floor(K.bodVoorTotaal(gem * (1 - DOEL), TARIEF)) : null,
         kosten_usd: res.usd, // gemeten uit de usage van alle verzoeken van deze analyse (berekend door de analyse zelf)
         kosten_controle_usd: tel.usd, // tweede, onafhankelijke optelling per verzoek in dit script; moet gelijk zijn
         telling: Object.assign({}, tel), tweede_ronde: !!pr.tweede_ronde, hersteld: !!pr.hersteld,
-        tweede_ronde_info: pr.tweede_ronde_info || null, tweede_ronde_overgeslagen: pr.tweede_ronde_overgeslagen || null, tweede_ronde_fout: pr.tweede_ronde_fout || null,
+        model_info: pr.model_info || null, tweede_ronde_info: pr.tweede_ronde_info || null, tweede_ronde_overgeslagen: pr.tweede_ronde_overgeslagen || null, tweede_ronde_fout: pr.tweede_ronde_fout || null,
         onderbroken: pr.onderbroken || null, // zoekronde afgebroken door een API-fout; wat al gevonden was is nog gebruikt
         zoeklog: pr.zoeklog || [], boekhouding: res.boekhouding, // boekhouding: kosten, verzoeken en alle API-fouten (ook mislukte pogingen) van deze analyse
         onderbouwing: pr.toelichting, waarschuwingen: res.waarschuwingen,

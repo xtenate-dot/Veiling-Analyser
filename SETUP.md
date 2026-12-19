@@ -44,8 +44,8 @@ FROM verbruik ORDER BY tijd DESC LIMIT 20;
   1. Tabel `verwijderd` in D1 aanmaken (schema.sql opnieuw uitvoeren).
   2. Kavels per regel opslaan in plaats van één regel per gebruiker (D1 staat maximaal 2 MB per regel toe); oude afgesloten kavels na een jaar verkleinen; waarschuwing in de app bij een grens.
   3. veilinganalyser.nl toevoegen aan Cloudflare, de vier Resend-records overzetten, nameservers bij Vimexx omzetten, Worker koppelen; daarna APP_URL en Turnstile-hostnamen bijwerken.
-  4. Tegoed in de server: welkomstbundel van 10 analyses eenmalig (verloopt niet), losse bundels 25 (€4,99) en 60 (€9,99) die niet verlopen, abonnementen Af en toe (30, €4,99), Regelmatig (120, €12,99), Handelaar (500, €29,99). Eerst abonnementsanalyses van de maand gebruiken, dan bundeltegoed.
-  4b. Extra abonnement Handelaar Plus (1.500 per maand, €69,99). Maximaal aantal analyses per uur standaard naar 60, Handelaar 120, Handelaar Plus 200. Dagbudget (`DAGBUDGET_USD`, nu $20 ≈ 1.300 analyses per dag voor alle klanten samen) meeschalen.
+  4. Tegoed in de server: welkomstbundel van 10 analyses eenmalig (verloopt niet), losse bundels 20 (€4,99) en 40 (€9,99; interne ids blijven b25 en b60 vanwege de Stripe-instellingen) die niet verlopen, abonnementen Af en toe (20, €4,99), Regelmatig (50, €12,99), Handelaar (120, €29,99). Eerst abonnementsanalyses van de maand gebruiken, dan bundeltegoed.
+  4b. Extra abonnement Handelaar Plus (280 per maand, €69,99). Maximaal aantal analyses per uur standaard 20, Handelaar 40, Handelaar Plus 60. Dagbudget (`DAGBUDGET_USD`, nu $20 ≈ 1.300 analyses per dag voor alle klanten samen) meeschalen.
   4c. Reviews: alleen ingelogde gebruikers met minstens één analyse kunnen een review achterlaten; op de site staat hoe reviews worden gecontroleerd en hoe het gemiddelde wordt berekend (ACM-regels sinds 28 mei 2022); negatieve reviews worden niet weggelaten; nooit verzonnen reviews.
   4d. Betaalmiddelen iDEAL, Bancontact en kaart tonen bij de prijzen (en aanzetten in Stripe zodra betalen live gaat).
   4e. Marktplaats/2dehands: geen pagina's van die sites zelf laten ophalen (web_fetch `blocked_domains`), alleen zoekresultaten met links gebruiken; knop "Bekijk zelf op Marktplaats"; toestemming of API-toegang vragen bij Marktplaats (Adevinta). Laat beoordelen door een ICT-jurist.
@@ -77,12 +77,12 @@ En zet eventueel een uitnodigingscode, zodat alleen mensen die jij de code geeft
 npx wrangler secret put UITNODIGINGSCODE
 ```
 
-Wat het je kost, met de gemeten $0,015 per analyse:
+Wat het je kost, met de gemeten ongeveer $0,11 per analyse (Sonnet zoekt de prijzen; zie Kosten per analyse):
 
 | Gebruikers | Analyses per persoon per maand | AI-kosten per maand |
 |---|---|---|
-| 20 | 10 (volle limiet) | ongeveer $3 |
-| 100 | 10 (volle limiet) | ongeveer $15 |
+| 20 | 10 (volle limiet) | ongeveer $22 |
+| 100 | 10 (volle limiet) | ongeveer $110 |
 
 Daarbij komt $5 per maand voor Cloudflare Workers Paid. In de praktijk gebruikt niet iedereen de volle limiet, en herhaalde producten komen uit de gratis cache.
 
@@ -106,18 +106,18 @@ Je hebt ook [Node.js](https://nodejs.org) nodig op je computer, voor het command
 
 ## Kosten per analyse
 
-De server gebruikt standaard Claude Haiku 5.5 en hooguit één zoekopdracht per analyse:
+De server gebruikt Claude Haiku 5.5 om de kavelpagina te lezen en Claude Sonnet 5.5 om de prijzen te zoeken (in de test van 30 producten kon Haiku geen advertenties met een echte link leveren). Hooguit één zoekopdracht per analyse, tenzij een tweede ronde nodig is:
 
 - de kavelpagina haalt de server zelf op (gratis), Haiku leest een ingekorte versie: rond $0,001;
-- prijzen zoeken: hooguit 3 pagina's lezen (alleen tekstkosten) en 1 zoekopdracht van $0,01;
+- prijzen zoeken met Sonnet: gemeten gemiddeld ongeveer $0,11 per analyse, hoogstens ongeveer $0,25;
 - hetzelfde product in dezelfde staat binnen 3 dagen: de prijzen komen uit de gedeelde cache, dan kost het alleen het lezen van de kavelpagina.
 
-In de tests kwam een analyse uit op $0,015, en $0,001 met de cache. Echte pagina's kunnen langer zijn. Controleer na de eerste week in de Anthropic Console wat het werkelijk kost. Zet in `wrangler.toml` `ZOEKOPDRACHTEN = "0"` als je de zoekopdracht wilt schrappen; dan blijft het onder een cent, maar vindt hij bij zeldzame producten minder.
+In de tests (zonder cache) kwam een analyse gemiddeld op ongeveer $0,11, en $0,001 met de cache. Een analyse met uitkomst "onvoldoende" geeft het tegoed terug, maar kost jou wel de AI-kosten. Echte pagina's kunnen langer zijn. Controleer na de eerste week in de Anthropic Console wat het werkelijk kost. Zet in `wrangler.toml` `ZOEKOPDRACHTEN = "0"` als je de zoekopdracht wilt schrappen; dan blijft het onder een cent, maar vindt hij bij zeldzame producten minder.
 
 Twee veiligheidsgrenzen zitten ingebouwd:
 
 - `DAGBUDGET_USD`: boven dit bedrag per 24 uur (alle klanten samen) stopt de server met analyseren tot de volgende dag.
-- Per klant hooguit `MAX_PER_UUR` analyses per uur (standaard 20; Handelaar twee keer, Plus drie keer zoveel). Bij leeg API-tegoed of een ongeldige sleutel krijgt de klant een nette melding en de eigenaar een e-mail.
+- Per klant hooguit `MAX_PER_UUR` analyses per uur (standaard 20; Handelaar twee keer, Plus drie keer zoveel) en hooguit 5 analyses per 24 uur zonder betrouwbaar advies (`MAX_ONVOLDOENDE_PER_DAG`). Bij leeg API-tegoed of een ongeldige sleutel krijgt de klant een nette melding en de eigenaar een e-mail.
 
 Stel daarnaast in de Anthropic Console onder Limits een maandelijkse uitgavenlimiet in.
 
