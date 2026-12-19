@@ -286,6 +286,16 @@
   function vandaag() { return new Date().toISOString().slice(0, 10); }
   // Marktplaats en 2dehands openen we niet zelf (hun voorwaarden beperken automatisch uitlezen).
   // Prijzen van die sites komen alleen uit zoekresultaten, met een link naar de advertentie.
+  // Soort link: een losse advertentie (of eBay-item) of een zoekpagina/overzicht. Een zoekpagina laat prijzen zien maar is geen bewijs voor één advertentie.
+  function linkSoort(u) {
+    var url; try { url = new URL(u); } catch (e) { return null; }
+    var host = url.hostname.replace(/^www\./, ''), pad = url.pathname;
+    if (/(^|\.)(marktplaats\.nl|2dehands\.be|2ememain\.be)$/.test(host)) return /^\/(a|v)\//.test(pad) ? 'advertentie' : 'zoekpagina';
+    if (/(^|\.)ebay\./.test(host)) return /^\/itm\//.test(pad) ? 'advertentie' : 'zoekpagina';
+    if (/(^|\.)vinted\./.test(host)) return /^\/items\//.test(pad) ? 'advertentie' : 'zoekpagina';
+    if (/[?&](q|query|search|zoek)=/.test(url.search) || /\/(zoek|search|l)\//.test(pad)) return 'zoekpagina';
+    return 'advertentie';
+  }
   var NIET_OPENEN = ['marktplaats.nl', '2dehands.be', '2ememain.be'];
   function nietOpenen(url) { var h = hostVan(url); return NIET_OPENEN.some(function (d) { return h === d || h.slice(-(d.length + 1)) === '.' + d; }); }
   // Grote autosites lezen we om dezelfde reden ook niet zelf uit; alleen hun zoekresultaten
@@ -492,7 +502,7 @@
     '- Eerlijkheid gaat voor alles. Gebruik alleen advertenties van exact hetzelfde product (zelfde model, variant, opslag, maat, generatie) in een vergelijkbare staat. Laat "gezocht", accessoires, onderdelen, bundels en uitschieters weg. Defecte exemplaren alleen als het kavel zelf defect is.\n' +
     '- Is het kavel defect of beschadigd? Dan zijn marktplaats.laag/gemiddeld/hoog de verkoopprijzen van een exemplaar in DIE staat (defect of voor onderdelen), en zet je in marktplaats.werkend_gemiddeld de verkoopprijs van een werkend exemplaar. Is het kavel niet defect, dan is werkend_gemiddeld null. Vond je geen defecte exemplaren, dan is het verschil een schatting: zeg dat in de toelichting en noem wat je aannam (soort gebrek, reparatiekosten).\n' +
     '- Vraagprijzen op Marktplaats en 2dehands zijn geen verkoopprijzen; er wordt meestal lager verkocht. Verkochte eBay-items zijn de beste aanwijzing voor wat er echt betaald wordt.\n' +
-    '- tweedehands: maximaal 12 advertenties die je echt hebt gezien, met de exacte URL. Verzin nooit URL\'s of prijzen. Geen URL: url null. datum: de datum van de advertentie of verkoop (JJJJ-MM-DD) alleen als die in het zoekresultaat staat, anders null.\n' +
+    '- tweedehands: maximaal 12 advertenties die je echt hebt gezien, met de exacte URL. Geef bij voorkeur de URL van de losse advertentie (bij Marktplaats en 2dehands staat daar /a/ of /v/ in, bij eBay /itm/); staat die niet in het zoekresultaat, geef dan de URL van de zoekpagina waar je de prijs zag. Verzin nooit URL\'s of prijzen. Geen URL: url null. datum: de datum van de advertentie of verkoop (JJJJ-MM-DD) alleen als die in het zoekresultaat staat, anders null.\n' +
     '- marktplaats.laag / gemiddeld / hoog: realistische VERKOOPprijzen in NL/BE voor één exemplaar in de staat van het kavel. gemiddeld = waarvoor het binnen een paar weken verkoopt.\n' +
     '- soort "verkocht" alleen als het zoekresultaat of de pagina zelf zegt dat het item verkocht is (met link); in alle andere gevallen is het "vraagprijs". Twijfel je, dan "vraagprijs".\n' +
     '- Laat advertenties en kavels van veilinghuizen en veilingsites (Catawiki, Troostwijk, BVA Auctions, Vavato, HNVI en dergelijke) weg: een hamerprijs op een veiling is geen marktprijs.\n' +
@@ -517,7 +527,7 @@
     var system = 'Je bent een eerlijke Nederlandse marktprijsonderzoeker voor een opkoper die veilingkavels tweedehands doorverkoopt in Nederland en België. Vandaag is ' + vandaag() + '. Antwoord uitsluitend met één geldig JSON-object, zonder markdown en zonder tekst ervoor of erna.\n\n' +
       'Werkwijze (zuinig, want elke stap kost geld):\n' +
       (zoekMax > 0
-        ? '1. Zoek met web_search naar advertenties van dit product op Marktplaats (in België ook 2dehands), bijvoorbeeld "<productnaam> marktplaats". Je hebt hooguit ' + (zoekMax === 1 ? 'één zoekopdracht' : zoekMax + ' zoekopdrachten') + '. Open pagina\'s van Marktplaats en 2dehands niet zelf: gebruik alleen de titels, prijzen en links uit de zoekresultaten.\n' +
+        ? '1. Zoek met web_search naar advertenties van dit product op Marktplaats (in België ook 2dehands), bijvoorbeeld "<productnaam> marktplaats". Je hebt hooguit ' + (zoekMax === 1 ? 'één zoekopdracht; probeer geen tweede (die wordt geweigerd), haal de nieuwprijs uit dezelfde resultaten of laat hem leeg' : zoekMax + ' zoekopdrachten') + '. Open pagina\'s van Marktplaats en 2dehands niet zelf: gebruik alleen de titels, prijzen en links uit de zoekresultaten.\n' +
           '2. Zoekpagina\'s van eBay en bol.com mag je niet openen (hun robots.txt verbiedt dat). Verkochte eBay-items en de nieuwprijs haal je uit de zoekresultaten. Open met web_fetch alleen een pagina die in de zoekresultaten stond, en alleen als dat een prijs of de verkoopstatus bevestigt.\n'
         : '1. Er is geen zoekmachine. Marktplaats en 2dehands kun je niet openen; laat die prijzen leeg als ze niet uit andere bronnen blijken.\n') +
       '\n' +
@@ -674,7 +684,7 @@
         platform: kortTekst(a.platform, 30), titel: kortTekst(a.titel, 140), prijs: num(a.prijs),
         soort: a.soort === 'verkocht' ? 'verkocht' : 'vraagprijs', staat: kortTekst(a.staat, 40), url: u || null,
         datum: geldigeDatum(a.datum),
-        bevestigd: !!(u && r.bevestigd(u))
+        bevestigd: !!(u && r.bevestigd(u)), link_soort: u ? linkSoort(u) : null
       };
     }).filter(function (a) { return a.prijs > 0; }).slice(0, 12);
     herstelLinks(lijst, r.bronnen || []);
@@ -1247,7 +1257,7 @@
     naamUitUrl: naamUitUrl, korteZoekterm: korteZoekterm, htmlNaarTekst: htmlNaarTekst, zoekUrls: zoekUrls, cacheSleutel: cacheSleutel,
     nietOpenen: nietOpenen, marktplaatsLinks: marktplaatsLinks, MAX_FOTOS: MAX_FOTOS,
     normKenteken: normKenteken, kentekenMetStreepjes: kentekenMetStreepjes, vindKenteken: vindKenteken, normRdw: normRdw, rdwOpzoeken: rdwOpzoeken,
-    apiFout: apiFout, isToolFout: isToolFout, vraagClaude: vraagClaude,
+    linkSoort: linkSoort, apiFout: apiFout, isToolFout: isToolFout, vraagClaude: vraagClaude,
     kostenVanPagina: kostenVanPagina, leesKavelpagina: leesKavelpagina, zoekPrijzen: zoekPrijzen, schatPrijzen: schatPrijzen, normPrijzen: normPrijzen,
     bepaalProduct: bepaalProduct, berekenBetrouwbaarheid: berekenBetrouwbaarheid, defectWoord: defectWoord, herstelLinks: herstelLinks, isTypecode: isTypecode, isSpecMaat: isSpecMaat, partijWoord: partijWoord, chipsVan: chipsVan, toetsEisen: toetsEisen, matchEisen: matchEisen, bepaalHerkenning: bepaalHerkenning, analyseer: analyseer, defectWaarschuwing: defectWaarschuwing
   };

@@ -530,5 +530,11 @@ t('Btw-regeling van de pagina: margeregeling alleen met letterlijke bron in de p
   const vol = K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'volledig', bron: '' }, pagina);
   assert.strictEqual(vol.btw_regeling, 'volledig');
 });
+t('Linksoort: losse advertentie of zoekpagina', () => {
+  assert.strictEqual(K.linkSoort('https://www.marktplaats.nl/l/telecommunicatie/q/iphone+13+128gb/'), 'zoekpagina');
+  assert.strictEqual(K.linkSoort('https://www.marktplaats.nl/v/audio/koptelefoons/m2414'), 'advertentie');
+  assert.strictEqual(K.linkSoort('https://www.ebay.nl/itm/12345'), 'advertentie');
+  assert.strictEqual(K.linkSoort('https://www.ebay.nl/sch/i.html?_nkw=x'), 'zoekpagina');
+});
 console.log(n + ' tests ok');
 

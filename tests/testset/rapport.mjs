@@ -75,6 +75,8 @@ for (const id of ids) {
     const hosts = {}; bronnen.forEach(b => hosts[host(b.url)] = (hosts[host(b.url)] || 0) + 1);
     const metUrl = r.vergelijkbaar.filter(a => a.url), zonderUrl = r.vergelijkbaar.length - metUrl.length;
     o.push(`Links: ${metUrl.filter(a => a.bevestigd).length} van ${metUrl.length} advertenties met link bevestigd; ${zonderUrl} zonder link. Het model zag ${bronnen.length} webadressen: ${Object.entries(hosts).map(([h, n]) => h + ' (' + n + ')').join(', ') || 'geen'}.`);
+    const nZoek = metUrl.filter(a => a.link_soort === 'zoekpagina').length;
+    o.push(`Linksoort: ${metUrl.length - nZoek} losse advertentie(s), ${nZoek} zoekpagina(s) (een zoekpagina toont de prijs maar is geen link naar de advertentie zelf).`);
     metUrl.filter(a => !a.bevestigd).slice(0, 4).forEach(a => {
       const zelfde = bronnen.filter(b => host(b.url) === host(a.url));
       o.push(`- Niet bevestigd: ${a.url} | webadressen van dezelfde site die het model zag: ${zelfde.length}${zelfde.length ? ' (bijvoorbeeld ' + zelfde.slice(0, 2).map(b => b.url).join(' ; ') + ')' : ''}`);
