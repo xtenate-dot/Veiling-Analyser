@@ -1705,8 +1705,9 @@ function toonAnalyseResultaat(d, behoudScroll) {
       h += '<table class="ctable adv"><tbody>';
       pr.tweedehands.forEach(function(x) {
         var telt = x.past === false ? '<br><span class="neg-tekst">Telt niet mee: ' + esc(x.afkeur_detail || x.afkeur || '') + '</span>' : '';
-        h += '<tr><td>' + bronLink(x.url, x.titel || x.platform || 'Advertentie', pr.live ? x.bevestigd : undefined) +
-          '<small>' + esc([x.platform, x.soort === 'verkocht' ? (x.verkocht_onbevestigd ? 'verkocht (niet bevestigd)' : 'verkocht') : 'vraagprijs', x.staat].filter(Boolean).join(' · ')) + telt + '</small></td><td>' + fmt(x.prijs) + '</td></tr>';
+        var zoekp = x.link_soort === 'zoekpagina';
+        h += '<tr><td>' + bronLink(x.url, zoekp ? 'Bekijk resultaten op ' + (x.platform || 'de site') : (x.titel || x.platform || 'Advertentie'), pr.live ? x.bevestigd : undefined) +
+          '<small>' + esc([zoekp ? 'Zoekpagina' + (x.titel ? ': ' + x.titel : '') : null, x.platform, x.soort === 'verkocht' ? (x.verkocht_onbevestigd ? 'verkocht (niet bevestigd)' : 'verkocht') : 'vraagprijs', x.staat].filter(Boolean).join(' · ')) + telt + '</small></td><td>' + fmt(x.prijs) + '</td></tr>';
       });
       h += '</tbody></table>';
       if (pr.mediaan_advertenties) h += '<div class="help">Mediaan van deze advertenties: ' + fmt(pr.mediaan_advertenties) + '. Vraagprijzen liggen meestal hoger dan wat er echt betaald wordt.</div>';

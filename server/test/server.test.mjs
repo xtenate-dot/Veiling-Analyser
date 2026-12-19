@@ -48,7 +48,7 @@ globalThis.fetch = async (url, opt = {}) => {
 
 const env = {
   DB: maakD1(), MODEL_ESCALATIE: 'uit', ANTHROPIC_API_KEY: 'sk-ant-server', APP_URL: 'https://app.test/app.html', APP_ORIGIN: 'https://app.test',
-  WELKOM_TEGOED: '2', LIMIET_GRATIS: '0', DAGBUDGET_USD: '20', DAGBUDGET_PER_KLANT_USD: '1', MAX_PER_UUR: '60',
+  WELKOM_TEGOED: '2', LIMIET_GRATIS: '0', LIMIET_AF_EN_TOE: '30', LIMIET_REGELMATIG: '120', LIMIET_HANDELAAR: '500', LIMIET_HANDELAAR_PLUS: '1500', DAGBUDGET_USD: '20', DAGBUDGET_PER_KLANT_USD: '1', MAX_PER_UUR: '60',
   STRIPE_SECRET_KEY: 'sk_test_1', STRIPE_WEBHOOK_SECRET: 'whsec_test', STRIPE_PRICE_REGELMATIG: 'price_basis', STRIPE_PRICE_HANDELAAR: 'price_pro', STRIPE_PRICE_BUNDEL_25: 'price_b25',
   RESEND_API_KEY: 're_1', EMAIL_VAN: 'VA <noreply@test.nl>'
 };
@@ -388,16 +388,16 @@ check('Bundel zonder Stripe-prijs is niet te koop → 400', r.status === 400);
 const evB = { type: 'checkout.session.completed', data: { object: { id: 'cs_bundel_1', mode: 'payment', payment_status: 'paid', client_reference_id: String(idK), metadata: { bundel: 'b25', gebruiker_id: String(idK) } } } };
 await webhook(evB); await webhook(evB);
 r = await api('GET', '/api/account', null, tkK);
-check('Bundel bijgeschreven, ook bij dubbele webhook maar één keer (2 welkom + 25)', r.data.tegoed === 27 && r.data.beschikbaar === 27, r.data.tegoed);
+check('Bundel bijgeschreven, ook bij dubbele webhook maar één keer (2 welkom + 20)', r.data.tegoed === 22 && r.data.beschikbaar === 22, r.data.tegoed);
 db.prepare("UPDATE gebruikers SET plan = 'af_en_toe' WHERE id = ?").run(idK);
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/1300' }, tkK);
-check('Met abonnement: eerst de maandanalyses, tegoed blijft staan', r.status === 200 && r.data.verbruik.tegoed === 27 && r.data.verbruik.beschikbaar === 29 + 27, r.data.verbruik);
+check('Met abonnement: eerst de maandanalyses, tegoed blijft staan', r.status === 200 && r.data.verbruik.tegoed === 22 && r.data.verbruik.beschikbaar === 29 + 22, r.data.verbruik);
 for (let i = 0; i < 29; i++) db.prepare('INSERT INTO verbruik (gebruiker_id, tijd, usd) VALUES (?, ?, 0)').run(idK, Date.now() - 2 * 3600000);
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/1301' }, tkK);
-check('Maand op: daarna uit het tegoed', r.status === 200 && r.data.verbruik.tegoed === 26, r.data.verbruik);
+check('Maand op: daarna uit het tegoed', r.status === 200 && r.data.verbruik.tegoed === 21, r.data.verbruik);
 for (let i = 0; i < 58; i++) db.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').run('analyse:' + idK, Date.now() - 60000);
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/1302' }, tkK);
-check('Standaard 60 pogingen per uur → 429, tegoed niet aangesproken', r.status === 429 && /60 per uur/.test(r.data.fout) && db.prepare('SELECT saldo FROM tegoed WHERE gebruiker_id = ?').get(idK).saldo === 26, r.data);
+check('Standaard 60 pogingen per uur → 429, tegoed niet aangesproken', r.status === 429 && /60 per uur/.test(r.data.fout) && db.prepare('SELECT saldo FROM tegoed WHERE gebruiker_id = ?').get(idK).saldo === 21, r.data);
 db.prepare("UPDATE gebruikers SET plan = 'handelaar' WHERE id = ?").run(idK);
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/1303' }, tkK);
 check('Handelaar mag 120 per uur', r.status === 200, r.data && r.data.fout);
@@ -416,7 +416,7 @@ await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/1306'
 check('Vol dagbudget → 503, en hooguit één e-mail per 6 uur', r.status === 503 && naarEigenaar().length === mails1 + 2, naarEigenaar().length - mails1);
 db.prepare('DELETE FROM verbruik WHERE gebruiker_id = 98').run();
 r = await api('GET', '/api/mijn-gegevens', null, tkK);
-check('Download bevat tegoed en aankopen', r.data.account.tegoed === 26 && r.data.aankopen.length === 1 && r.data.aankopen[0].analyses === 25, r.data.account);
+check('Download bevat tegoed en aankopen', r.data.account.tegoed === 21 && r.data.aankopen.length === 1 && r.data.aankopen[0].analyses === 20, r.data.account);
 
 // ── 15. Foto's en Marktplaats ──
 db.prepare("UPDATE gebruikers SET plan = 'handelaar' WHERE id = ?").run(idK);
@@ -763,10 +763,10 @@ const idR = db.prepare("SELECT id FROM gebruikers WHERE email = 'terug@voorbeeld
 const saldoR = () => db.prepare('SELECT saldo FROM tegoed WHERE gebruiker_id = ?').get(idR).saldo;
 const voorR = saldoR();
 await webhook({ type: 'checkout.session.completed', data: { object: { id: 'cs_terug_1', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_terug_1', client_reference_id: String(idR), metadata: { bundel: 'b25', gebruiker_id: String(idR) } } } });
-check('Bundel bijgeschreven met betaalnummer', saldoR() === voorR + 25 && db.prepare("SELECT betaling FROM aankopen WHERE stripe_sessie = 'cs_terug_1'").get().betaling === 'pi_terug_1');
+check('Bundel bijgeschreven met betaalnummer', saldoR() === voorR + 20 && db.prepare("SELECT betaling FROM aankopen WHERE stripe_sessie = 'cs_terug_1'").get().betaling === 'pi_terug_1');
 await webhook({ type: 'charge.refunded', data: { object: { id: 'ch_1', payment_intent: 'pi_terug_1', amount: 499, amount_refunded: 499 } } });
 await webhook({ type: 'charge.refunded', data: { object: { id: 'ch_1', payment_intent: 'pi_terug_1', amount: 499, amount_refunded: 499 } } });
-check('Terugbetaald: de 25 analyses gaan er één keer af', saldoR() === voorR, saldoR());
+check('Terugbetaald: de 20 analyses gaan er één keer af', saldoR() === voorR, saldoR());
 await webhook({ type: 'checkout.session.completed', data: { object: { id: 'cs_terug_2', mode: 'payment', payment_status: 'paid', payment_intent: 'pi_terug_2', client_reference_id: String(idR), metadata: { bundel: 'b25', gebruiker_id: String(idR) } } } });
 db.prepare('UPDATE tegoed SET saldo = 5 WHERE gebruiker_id = ?').run(idR);
 await webhook({ type: 'charge.dispute.created', data: { object: { id: 'dp_1', payment_intent: 'pi_terug_2', amount: 499 } } });

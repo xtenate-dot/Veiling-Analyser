@@ -15,17 +15,17 @@ function plannen(env) {
   const uur = Number(env.MAX_PER_UUR || 20);
   return {
     gratis: { naam: 'Gratis', limiet: Number(env.LIMIET_GRATIS || 0), perUur: uur },
-    af_en_toe: { naam: 'Af en toe', limiet: Number(env.LIMIET_AF_EN_TOE || 30), perUur: uur, prijs: env.STRIPE_PRICE_AF_EN_TOE },
-    regelmatig: { naam: 'Regelmatig', limiet: Number(env.LIMIET_REGELMATIG || 120), perUur: uur, prijs: env.STRIPE_PRICE_REGELMATIG },
-    handelaar: { naam: 'Handelaar', limiet: Number(env.LIMIET_HANDELAAR || 500), perUur: uur * 2, prijs: env.STRIPE_PRICE_HANDELAAR },
-    handelaar_plus: { naam: 'Handelaar Plus', limiet: Number(env.LIMIET_HANDELAAR_PLUS || 1500), perUur: uur * 3, prijs: env.STRIPE_PRICE_HANDELAAR_PLUS }
+    af_en_toe: { naam: 'Af en toe', limiet: Number(env.LIMIET_AF_EN_TOE || 20), perUur: uur, prijs: env.STRIPE_PRICE_AF_EN_TOE },
+    regelmatig: { naam: 'Regelmatig', limiet: Number(env.LIMIET_REGELMATIG || 50), perUur: uur, prijs: env.STRIPE_PRICE_REGELMATIG },
+    handelaar: { naam: 'Handelaar', limiet: Number(env.LIMIET_HANDELAAR || 120), perUur: uur * 2, prijs: env.STRIPE_PRICE_HANDELAAR },
+    handelaar_plus: { naam: 'Handelaar Plus', limiet: Number(env.LIMIET_HANDELAAR_PLUS || 280), perUur: uur * 3, prijs: env.STRIPE_PRICE_HANDELAAR_PLUS }
   };
 }
 // Losse bundels: eenmalig betalen, tegoed verloopt niet
 function bundels(env) {
   return {
-    b25: { naam: '25 analyses', analyses: 25, prijs: env.STRIPE_PRICE_BUNDEL_25 },
-    b60: { naam: '60 analyses', analyses: 60, prijs: env.STRIPE_PRICE_BUNDEL_60 }
+    b25: { naam: '20 analyses', analyses: 20, prijs: env.STRIPE_PRICE_BUNDEL_25 },
+    b60: { naam: '40 analyses', analyses: 40, prijs: env.STRIPE_PRICE_BUNDEL_60 }
   };
 }
 const WELKOM = env => Number(env.WELKOM_TEGOED != null ? env.WELKOM_TEGOED : 10);

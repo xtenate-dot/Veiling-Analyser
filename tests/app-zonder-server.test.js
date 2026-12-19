@@ -138,6 +138,16 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   check('Nieuwprijs-link bevestigd', k.prijzen.nieuwprijs_bevestigd === true);
   check('Mediaan advertenties €575', k.prijzen.mediaan_advertenties === 575, k.prijzen.mediaan_advertenties);
   check('Veilinghuisnaam van de pagina', k.veiling === 'Testveiling', k.veiling);
+  check('Linksoort: losse advertentie herkend', th[0].link_soort === 'advertentie' && th[1].link_soort === 'advertentie', th.map(x => x.link_soort));
+  const zpHtml = await page.evaluate(() => {
+    var k = kavels[0], oud = JSON.stringify(k.prijzen.tweedehands);
+    k.prijzen.tweedehands[0].url = 'https://www.marktplaats.nl/l/telecommunicatie/q/iphone+13+128gb/'; k.prijzen.tweedehands[0].link_soort = 'zoekpagina';
+    toonAnalyseResultaat(k, true);
+    var h = document.getElementById('analyse-result').innerHTML;
+    k.prijzen.tweedehands = JSON.parse(oud); toonAnalyseResultaat(k, true);
+    return h;
+  });
+  check('Zoekpagina krijgt het label "Bekijk resultaten op Marktplaats" en "Zoekpagina"', /Bekijk resultaten op Marktplaats/.test(zpHtml) && /Zoekpagina/.test(zpHtml));
   const html = await page.innerHTML('#analyse-result');
   check('Resultaat toont "niet bevestigd"-label', html.indexOf('niet bevestigd') !== -1);
   check('Resultaat toont vaste kosten en bron', html.indexOf('Vaste kosten per kavel') !== -1 && html.indexOf('van de kavelpagina') !== -1);
