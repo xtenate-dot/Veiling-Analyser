@@ -272,6 +272,7 @@
     'Regels:\n' +
     '- Verzin niets. Wat niet op de pagina staat is null.\n' +
     '- btw_regeling: "volledig" als er btw over het bod (hamerprijs) én het opgeld komt; "opgeld" als er geen btw over het bod komt (margeregeling / bijzondere regeling gebruikte goederen) en wel btw bovenop het opgeld; "geen" als er geen btw bijkomt omdat het opgeld al inclusief btw is of de btw verlegd/0% is; anders "onbekend".\n' +
+    '- Zet btw_regeling alleen op "opgeld" of "geen" als de pagina dat letterlijk zegt (bijvoorbeeld het woord margeregeling) en citeer die zin woordelijk in bron. Staat het er niet letterlijk, gebruik dan "onbekend"; de app neemt dan het standaardtarief van het veilinghuis.\n' +
     '- opgeld_pct is het percentage zoals het bij die btw_regeling klopt (bij "geen" inclusief btw).\n' +
     '- vaste_kosten: vast bedrag per kavel in euro vóór btw (bij btw_regeling "geen" inclusief btw). Niet gevonden: null.\n' +
     '- Merknamen staan in veilingtitels vaak verkeerd gespeld of afgekort (bijvoorbeeld "Klauk" is Klauke, "Makitta" is Makita). Vul bij merk en zoekterm de juiste schrijfwijze in als je die zeker weet.\n' +
@@ -381,6 +382,28 @@
     }).slice(0, MAX_FOTOS).map(function (f) { return { type: 'image', source: { type: 'base64', media_type: f.media_type, data: f.data } }; });
   }
 
+  // Kosten van de kavelpagina. Een afwijkende btw-regeling (margeregeling of geen btw) wordt alleen overgenomen als de pagina
+  // dat letterlijk zegt: de aangehaalde bron moet zelf een regelingswoord bevatten én echt in de paginatekst staan.
+  // Anders geldt het standaardtarief van het veilinghuis (volledig: btw over bod plus opgeld).
+  var REGELING_WOORDEN = /margeregeling|marge-regeling|marge regeling|margegoederen|bijzondere regeling|gebruikte goederen|geen btw|btw[- ]vrij|vrijgesteld van btw|niet btw[- ]plichtig/i;
+  function normTekst(t) { return String(t || '').toLowerCase().replace(/[\u2018\u2019\u201c\u201d"'`]/g, '').replace(/\s+/g, ' ').trim(); }
+  function regelingBewezen(kost, paginaTekst) {
+    var bron = normTekst(kost && kost.bron).replace(/^\W+|\W+$/g, '').replace(/\.\.\.|\u2026/g, '');
+    if (!bron || bron.length < 8 || !REGELING_WOORDEN.test(bron) || !paginaTekst) return false;
+    var tekst = normTekst(paginaTekst);
+    return tekst.indexOf(bron) !== -1 && REGELING_WOORDEN.test(tekst);
+  }
+  function kostenVanPagina(kost, paginaTekst) {
+    kost = kost || {};
+    var regeling = REGELINGEN[kost.btw_regeling] ? kost.btw_regeling : null;
+    var opgeld = num(kost.opgeld_pct), vast = num(kost.vaste_kosten), onbewezen = false;
+    if (regeling && regeling !== 'volledig' && !regelingBewezen(kost, paginaTekst)) {
+      // Bij "geen" zijn opgeld en vaste kosten inclusief btw opgegeven: die kunnen we dan niet gebruiken
+      if (regeling === 'geen') { opgeld = null; vast = null; }
+      regeling = null; onbewezen = true;
+    }
+    return { opgeld_pct: opgeld, vaste_kosten: vast, btw_pct: num(kost.btw_pct), btw_regeling: regeling, regeling_onbewezen: onbewezen, bron: kortTekst(kost.bron, 240) };
+  }
   async function leesKavelpagina(url, extra, deps, fotos) {
     var paginaTekst = null;
     var beelden = fotoBlokken(fotos);
@@ -429,10 +452,7 @@
       sluit: kortTekst(j.sluit == null ? '' : String(j.sluit), 60),
       sluit_iso: sluitIso,
       locatie: kortTekst(j.locatie == null ? '' : String(j.locatie), 80),
-      kosten: {
-        opgeld_pct: num(kost.opgeld_pct), vaste_kosten: num(kost.vaste_kosten), btw_pct: num(kost.btw_pct),
-        btw_regeling: REGELINGEN[kost.btw_regeling] ? kost.btw_regeling : null, bron: kortTekst(kost.bron, 240)
-      },
+      kosten: kostenVanPagina(kost, paginaTekst),
       foto: beelden.length && j.foto && typeof j.foto === 'object' ? {
         aantal: beelden.length,
         herkend: kortTekst(j.foto.herkend, 240),
@@ -1228,7 +1248,7 @@
     nietOpenen: nietOpenen, marktplaatsLinks: marktplaatsLinks, MAX_FOTOS: MAX_FOTOS,
     normKenteken: normKenteken, kentekenMetStreepjes: kentekenMetStreepjes, vindKenteken: vindKenteken, normRdw: normRdw, rdwOpzoeken: rdwOpzoeken,
     apiFout: apiFout, isToolFout: isToolFout, vraagClaude: vraagClaude,
-    leesKavelpagina: leesKavelpagina, zoekPrijzen: zoekPrijzen, schatPrijzen: schatPrijzen, normPrijzen: normPrijzen,
+    kostenVanPagina: kostenVanPagina, leesKavelpagina: leesKavelpagina, zoekPrijzen: zoekPrijzen, schatPrijzen: schatPrijzen, normPrijzen: normPrijzen,
     bepaalProduct: bepaalProduct, berekenBetrouwbaarheid: berekenBetrouwbaarheid, defectWoord: defectWoord, herstelLinks: herstelLinks, isTypecode: isTypecode, isSpecMaat: isSpecMaat, partijWoord: partijWoord, chipsVan: chipsVan, toetsEisen: toetsEisen, matchEisen: matchEisen, bepaalHerkenning: bepaalHerkenning, analyseer: analyseer, defectWaarschuwing: defectWaarschuwing
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

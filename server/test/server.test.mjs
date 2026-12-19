@@ -645,6 +645,23 @@ check('Wachtmelding bevat resterende tijd (ruim 25 en hooguit 30 minuten) en noe
   rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7003', hergebruik: false }, tkT);
   check('Technische fout: tegoed blijft ongemoeid', rr.status >= 400 && saldoT() === voorSaldo - 1 && verbT() === 1, rr.status);
   anthropicAntwoord = hoofd;
+  // Leeg API-tegoed: duidelijke melding, mail naar de eigenaar, klant niet de schuld
+  const mailsVoor = aanroepen.filter(a => a.url.includes('resend') && JSON.parse(a.opt.body).to[0] === 'eigenaar@test.nl').length;
+  const misluktVoor = db.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = ?").get('mislukt:' + idT).n;
+  const saldoVoor = saldoT();
+  anthropicAntwoord = () => ({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } });
+  rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7004', hergebruik: false }, tkT);
+  const mailsNa = aanroepen.filter(a => a.url.includes('resend') && JSON.parse(a.opt.body).to[0] === 'eigenaar@test.nl');
+  check('Leeg API-tegoed: 503 met duidelijke tekst, tegoed klant ongemoeid', rr.status === 503 && /tijdelijk niet beschikbaar/.test(rr.data.fout) && saldoT() === saldoVoor, rr.data);
+  check('Leeg API-tegoed: e-mail naar de eigenaar', mailsNa.length === mailsVoor + 1 && /API-tegoed/.test(JSON.parse(mailsNa.pop().opt.body).subject));
+  check('Leeg API-tegoed telt niet mee voor de "even wachten"-beveiliging van de klant', db.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = ?").get('mislukt:' + idT).n === misluktVoor);
+  // Hooguit 5 analyses zonder advies per 24 uur
+  anthropicAntwoord = hoofd;
+  const nOnv = () => db.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = ?").get('onvoldoende:' + idT).n;
+  for (let i = nOnv(); i < 5; i++) db.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').run('onvoldoende:' + idT, Date.now() - 1000 * (i + 1));
+  rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7005', hergebruik: false }, tkT);
+  check('Na 5 "onvoldoendes" in 24 uur → 429, tegoed ongemoeid', rr.status === 429 && /morgen/.test(rr.data.fout) && saldoT() === saldoVoor, rr.data);
+  db.prepare('DELETE FROM pogingen WHERE email = ?').run('onvoldoende:' + idT);
 }
 
 // ── 20. Agenda-abonnement ──

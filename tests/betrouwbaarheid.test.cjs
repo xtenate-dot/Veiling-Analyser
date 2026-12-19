@@ -515,5 +515,20 @@ t('fase 3: nieuwprijs van een tweedehandssite wordt genegeerd; winkels met beves
   const p3 = K.normPrijzen({ nieuwprijs: 200, nieuwprijs_url: 'https://www.coolblue.nl/p/1', marktplaats: { gemiddeld: 100 }, tweedehands: [] }, r, true);
   assert.ok(p3.controles.some(c => /minder dan twee winkels/.test(c)));
 });
+t('Btw-regeling van de pagina: margeregeling alleen met letterlijke bron in de paginatekst', () => {
+  const pagina = 'Kavel 5. Dit kavel wordt verkocht onder de margeregeling. Opgeld 19%.';
+  const ok = K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'opgeld', bron: 'verkocht onder de margeregeling' }, pagina);
+  assert.strictEqual(ok.btw_regeling, 'opgeld'); assert.strictEqual(ok.regeling_onbewezen, false);
+  const geenCitaat = K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'opgeld', bron: '' }, pagina);
+  assert.strictEqual(geenCitaat.btw_regeling, null); assert.strictEqual(geenCitaat.regeling_onbewezen, true);
+  const nietOpPagina = K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'opgeld', bron: 'margeregeling van toepassing' }, 'Opgeld 19% excl. btw');
+  assert.strictEqual(nietOpPagina.btw_regeling, null);
+  const zonderPagina = K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'opgeld', bron: 'margeregeling' }, null);
+  assert.strictEqual(zonderPagina.btw_regeling, null);
+  const geen = K.kostenVanPagina({ opgeld_pct: 22.99, vaste_kosten: 5, btw_regeling: 'geen', bron: 'geen btw' }, 'tekst zonder regeling');
+  assert.strictEqual(geen.btw_regeling, null); assert.strictEqual(geen.opgeld_pct, null); assert.strictEqual(geen.vaste_kosten, null);
+  const vol = K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'volledig', bron: '' }, pagina);
+  assert.strictEqual(vol.btw_regeling, 'volledig');
+});
 console.log(n + ' tests ok');
 
