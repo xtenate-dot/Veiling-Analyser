@@ -42,9 +42,9 @@ WELKOM_TEGOED = "10"
 # Analyses per kalendermaand per abonnement (gratis: geen maandtegoed, alleen de welkomstbundel)
 LIMIET_GRATIS = "0"
 LIMIET_AF_EN_TOE = "20"
-LIMIET_REGELMATIG = "50"
-LIMIET_HANDELAAR = "120"
-LIMIET_HANDELAAR_PLUS = "280"
+LIMIET_REGELMATIG = "60"
+LIMIET_HANDELAAR = "150"
+LIMIET_HANDELAAR_PLUS = "380"
 # Veiligheidsplafond voor AI-kosten per 24 uur, voor alle klanten samen:
 # DAGBUDGET_USD plus DAGBUDGET_PER_KLANT_USD voor elke betalende klant (abonnement of bundel in de afgelopen 30 dagen)
 DAGBUDGET_USD = "10"
