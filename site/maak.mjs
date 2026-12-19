@@ -184,9 +184,9 @@ const HOME_NL = pagina({
 // ── Prijzen ──
 const PAKKETTEN = [
   { id: 'af_en_toe', nl: 'Af en toe', en: 'Now and then', n: 20, p: '4,99', pe: '4.99', nlw: 'Voor wie een paar keer per maand op een veiling kijkt.', enw: 'For a few auctions a month.' },
-  { id: 'regelmatig', nl: 'Regelmatig', en: 'Regular', n: 50, p: '12,99', pe: '12.99', nlw: 'Voor wie elke week biedt of af en toe doorverkoopt.', enw: 'For weekly bidders and occasional resellers.', top: true },
-  { id: 'handelaar', nl: 'Handelaar', en: 'Trader', n: 120, p: '29,99', pe: '29.99', nlw: 'Voor wie kavels koopt om door te verkopen.', enw: 'For buying lots to resell.' },
-  { id: 'handelaar_plus', nl: 'Handelaar Plus', en: 'Trader Plus', n: 280, p: '69,99', pe: '69.99', nlw: 'Voor grote handelaren die dagelijks veel kavels bekijken.', enw: 'For large traders checking many lots a day.' }
+  { id: 'regelmatig', nl: 'Regelmatig', en: 'Regular', n: 60, p: '12,99', pe: '12.99', nlw: 'Voor wie elke week biedt of af en toe doorverkoopt.', enw: 'For weekly bidders and occasional resellers.', top: true },
+  { id: 'handelaar', nl: 'Handelaar', en: 'Trader', n: 150, p: '29,99', pe: '29.99', nlw: 'Voor wie kavels koopt om door te verkopen.', enw: 'For buying lots to resell.' },
+  { id: 'handelaar_plus', nl: 'Handelaar Plus', en: 'Trader Plus', n: 380, p: '69,99', pe: '69.99', nlw: 'Voor grote handelaren die dagelijks veel kavels bekijken.', enw: 'For large traders checking many lots a day.' }
 ];
 // Eén kaart; alle kaarten hebben dezelfde opbouw, zodat titel, prijs, kenmerken en knop op één lijn staan
 function pakketKaart(nl, k) {
@@ -201,9 +201,9 @@ function pakketKaart(nl, k) {
 const perStuk = (prijs, n, nl) => { const v = Math.round(prijs / n * 100) / 100; return '€' + (nl ? v.toFixed(2).replace('.', ',') : v.toFixed(2)) + (nl ? ' per analyse' : ' per analysis'); };
 function prijzenInhoud(nl) {
   const bundels = [
-    { titel: nl ? '20 analyses' : '20 analyses', wie: nl ? 'Om de app rustig uit te proberen op een paar veilingen.' : 'To try the app on a few auctions.', prijs: '€' + (nl ? '4,99' : '4.99'), per: nl ? 'eenmalig' : 'one-off', aantal: '20 analyses', stuk: perStuk(4.99, 20, nl),
+    { titel: nl ? '16 analyses' : '16 analyses', wie: nl ? 'Om de app rustig uit te proberen op een paar veilingen.' : 'To try the app on a few auctions.', prijs: '€' + (nl ? '4,99' : '4.99'), per: nl ? 'eenmalig' : 'one-off', aantal: '16 analyses', stuk: perStuk(4.99, 16, nl),
       kenmerken: nl ? ['Verloopt niet', 'Geen abonnement', 'Alle functies van de app'] : ['Never expires', 'No subscription', 'All app features'], knop: nl ? 'Koop bundel' : 'Buy bundle' },
-    { titel: nl ? '40 analyses' : '40 analyses', wie: nl ? 'Voor wie af en toe biedt en niet vast wil zitten.' : 'For occasional bidders who want no commitment.', prijs: '€' + (nl ? '9,99' : '9.99'), per: nl ? 'eenmalig' : 'one-off', aantal: '40 analyses', stuk: perStuk(9.99, 40, nl),
+    { titel: nl ? '35 analyses' : '35 analyses', wie: nl ? 'Voor wie af en toe biedt en niet vast wil zitten.' : 'For occasional bidders who want no commitment.', prijs: '€' + (nl ? '9,99' : '9.99'), per: nl ? 'eenmalig' : 'one-off', aantal: '35 analyses', stuk: perStuk(9.99, 35, nl),
       kenmerken: nl ? ['Verloopt niet', 'Geen abonnement', 'Alle functies van de app'] : ['Never expires', 'No subscription', 'All app features'], knop: nl ? 'Koop bundel' : 'Buy bundle' }
   ];
   const perUur = { af_en_toe: 20, regelmatig: 20, handelaar: 40, handelaar_plus: 60 };
