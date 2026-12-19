@@ -18,6 +18,8 @@
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<script src="config.js"></script>
+<script>try{if(window.VA_CONFIG&&window.VA_CONFIG.api)document.body.classList.add('modus-server');}catch(e){}</script>
 <div class="app">
 
   <aside class="sidebar" aria-label="Hoofdnavigatie">
@@ -54,7 +56,7 @@
 
     <main class="main">
 
-      <div id="apikey-bar" class="banner" role="region" aria-label="API-sleutel">
+      <div id="apikey-bar" class="banner" role="region" aria-label="API-sleutel" style="display:none">
         <div class="b-text"><strong>Voeg je API-sleutel toe om te kunnen analyseren</strong>
           Haal een sleutel op via <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. De sleutel blijft op dit apparaat en wordt alleen naar Anthropic gestuurd.</div>
         <div class="b-form">
@@ -64,7 +66,7 @@
       </div>
 
       <div id="bevestig-bar" class="banner" role="region" aria-label="E-mailadres bevestigen" style="display:none">
-        <div class="b-text"><strong>Bevestig je e-mailadres</strong>Vul de code in die we je hebben gemaild. Daarna kun je analyseren.</div>
+        <div class="b-text"><strong>Bevestig je e-mailadres</strong> Vul de code in die we je hebben gemaild. Daarna kun je analyseren.</div>
         <div class="b-form"><button class="btn btn-primary" onclick="vraagCode()">Code invullen</button></div>
       </div>
 
@@ -316,7 +318,7 @@
           <summary>Waar komen de prijzen vandaan?</summary>
           <div class="fb">
             <p>De app zoekt bij elke analyse live naar vergelijkbare advertenties, en toont die met links. Verkochte prijzen tellen alleen mee als ze bevestigd zijn. Zijn er te weinig vergelijkbare advertenties met een controleerbare link, of lopen de prijzen te ver uiteen, dan geeft de app geen advies maar de uitkomst &ldquo;onvoldoende&rdquo;. Links die niet letterlijk in de opgehaalde resultaten voorkwamen krijgen het label &ldquo;niet bevestigd&rdquo;. De app vergelijkt de verwachte verkoopprijs ook zelf met de mediaan van de gevonden advertenties en waarschuwt bij grote verschillen.</p>
-            <p>Betrouwbaarheid is &ldquo;Hoog&rdquo; bij vijf of meer goed vergelijkbare advertenties, &ldquo;Gemiddeld&rdquo; bij twee tot vier en anders &ldquo;Laag&rdquo;. Sommige sites laten zich niet automatisch lezen; dan zoekt de app via een zoekmachine. Is live zoeken niet beschikbaar voor je API-sleutel, dan valt de app terug op een schatting van het model en zegt dat erbij. Controleer bij een serieuze kandidaat altijd zelf een paar advertenties.</p>
+            <p>De betrouwbaarheid hangt af van het aantal goed vergelijkbare advertenties, of verkochte prijzen bevestigd zijn en hoe dicht de prijzen bij elkaar liggen. Zijn er te weinig betrouwbare vergelijkingen, dan toont de app &ldquo;onvoldoende&rdquo; en geen prijs, in plaats van een gok. Sommige sites laten zich niet automatisch lezen; dan zoekt de app via een zoekmachine. Controleer bij een serieuze kandidaat altijd zelf een paar advertenties.</p>
           </div>
         </details>
         <details class="faq">
@@ -333,15 +335,11 @@
             <p>Zet bij Prijzen controleren het vinkje &ldquo;meerdere stuks&rdquo; aan en vul het aantal stuks, de opbrengst per stuk en het deel dat je verwacht te verkopen in. De marktwaarde van de partij is aantal &times; opbrengst per stuk &times; verwacht verkocht. Het advies volgt daarna uit dezelfde berekening als bij een los product. Bij een partij komt de herkenning uit de titel; staat er geen aantal of woord in, dan zet je het vinkje zelf aan.</p>
           </div>
         </details>
-        <details class="faq alleen-server">
+        <details class="faq">
           <summary>Waar worden mijn gegevens bewaard?</summary>
-          <div class="fb">Je kavels staan in de browser van dit apparaat en bij je account op de server, zodat je ze overal ziet. Voor een analyse stuurt de app de link en je opmerking naar de server. Die leest de kavelpagina en laat Claude (van Anthropic) de prijzen opzoeken. Je wachtwoord wordt alleen versleuteld bewaard.<span class="alleen-betalen"> Betalingen lopen via Stripe; de app ziet je betaalgegevens niet.</span></div>
+          <div class="fb">Je kavels staan in de browser van dit apparaat en bij je account op de server, zodat je ze overal ziet. Voor een analyse stuurt de app de link en je opmerking naar de server. Die leest de kavelpagina en laat Claude (van Anthropic) de prijzen opzoeken. Je hoeft zelf geen Anthropic-account of sleutel te hebben. Je wachtwoord wordt alleen versleuteld bewaard.<span class="alleen-betalen"> Betalingen lopen via Stripe; de app ziet je betaalgegevens niet.</span></div>
         </details>
-        <details class="faq alleen-eigen">
-          <summary>Waar worden mijn gegevens bewaard?</summary>
-          <div class="fb">Je kavels staan in de browser van dit apparaat. Als je synchronisatie met Google Sheets aanzet, worden ze ook in jouw eigen sheet bewaard, zodat je ze op telefoon en laptop ziet. Voor een analyse stuurt de app de link, het product en je opmerking naar Anthropic met jouw API-sleutel; Claude opent daarmee de kavelpagina en zoekt op internet.</div>
-        </details>
-        <details class="faq alleen-server">
+        <details class="faq">
           <summary>Hoeveel analyses kan ik doen?</summary>
           <div class="fb">
             <p>Je krijgt elke maand een vast aantal analyses; hoeveel je er nog hebt zie je onder Account. Op de 1e van de maand begint de teller opnieuw. Een analyse telt mee zodra hij gelukt is. Mislukt er iets, dan telt hij niet.</p>
@@ -350,24 +348,9 @@
             <p>Je kavels worden bewaard bij je account, zodat je ze op telefoon en computer ziet.</p>
           </div>
         </details>
-        <details class="faq alleen-eigen">
-          <summary>Wat kost een analyse?</summary>
-          <div class="fb">
-            <p>Een analyse gebruikt tegoed van je eigen Anthropic-account. De app toont bij elke analyse wat die ongeveer kostte, berekend uit wat de API terugmeldt, en onder <strong>Veilinghuizen</strong> het totaal.</p>
-            <p>Zo houdt de app de kosten laag:</p>
-            <ul>
-              <li>De kavelpagina wordt gelezen met Claude Haiku 5.5, het goedkoopste model. Voor het prijsonderzoek is Haiku ook de standaard (zuinig).</li>
-              <li>Hooguit 5 pagina&rsquo;s en 2 zoekopdrachten per analyse, en lange pagina&rsquo;s worden ingekort. Zoekopdrachten kosten $0,01 per stuk; pagina&rsquo;s lezen kost alleen de tekst.</li>
-              <li>Een ander bod doorrekenen via <strong>Bod wijzigen</strong> is gratis: er gaat dan niets naar de API.</li>
-              <li>Is hetzelfde product in dezelfde staat de afgelopen 3 dagen al opgezocht, dan worden die prijzen hergebruikt.</li>
-            </ul>
-            <p>Vind je de prijzen met Haiku niet goed genoeg, kies dan &ldquo;Grondig&rdquo; (Sonnet 5.5). Dat is ongeveer 20 keer zo duur per gelezen tekst.</p>
-            <p>Zonder eigen server kan de app de kavelpagina niet zelf ophalen; dan leest Claude hem, wat iets meer kost dan via een server.</p>
-          </div>
-        </details>
-      </section>
+              </section>
 
-      <p class="ver ver-main">Versie 28 okt 2026</p>
+      <p class="ver ver-main">Versie 19 dec 2026</p>
     </main>
   </div>
 
@@ -389,7 +372,6 @@
 </div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 
-<script src="config.js"></script>
 <script src="kern.js"></script>
 <script src="app.js"></script>
 <script src="account.js"></script>

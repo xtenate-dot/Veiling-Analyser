@@ -24,6 +24,27 @@ const { chromium } = require('playwright');
     const links = await p.evaluate(() => [...document.querySelectorAll('a[href^="/"]')].map(a => a.getAttribute('href')));
     if (fouten.length) { console.log('FOUTEN', tag, fouten); fout++; }
   }
+  // Tekstcontroles landingspagina
+  {
+    const q = await b.newPage();
+    await q.route('https://static.cloudflareinsights.com/**', r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+    await q.route('**/api/reviews', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ aantal: 0, reviews: [] }) }));
+    await q.goto('http://localhost:8090/index.html');
+    const voet = await q.innerText('footer.voet');
+    if (!/Veiling Analyser is een handelsnaam van Xtenate/.test(voet) || /AnalyserVeiling/.test(voet.replace(/\s+/g, ''))) { console.log('VOETTEKST KLOPT NIET', voet.slice(0, 120)); fout++; }
+    await q.waitForTimeout(300);
+    if (await q.locator('#reviews').count() || /Wat gebruikers zeggen/.test(await q.innerText('body'))) { console.log('REVIEWSSECTIE STAAT ER ZONDER REVIEWS'); fout++; }
+    await q.click('summary:has-text("Haalt een handelaar niet meer dan een particulier?")');
+    await q.click('a:has-text("Lees hoe de app rekent.")');
+    await q.waitForLoadState();
+    if (!/hoe-we-rekenen/.test(q.url()) || !(await q.locator('h1').first().innerText()).trim()) { console.log('FAQ-LINK WERKT NIET', q.url()); fout++; }
+    const r2 = await b.newPage();
+    await r2.route('https://static.cloudflareinsights.com/**', r => r.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
+    await r2.route('**/api/reviews', r => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ aantal: 1, gemiddelde: 5, uitleg: 'Echte reviews van klanten.', reviews: [{ sterren: 5, tekst: 'Handig', naam: 'Test', datum: 'dec 2026' }] }) }));
+    await r2.goto('http://localhost:8090/index.html');
+    await r2.waitForSelector('#reviews', { timeout: 3000 }).catch(() => {});
+    if (!(await r2.locator('#reviews h2:has-text("Wat gebruikers zeggen")').count())) { console.log('REVIEWSSECTIE VERSCHIJNT NIET MET REVIEWS'); fout++; }
+  }
   // Alle interne links bestaan?
   const p = await b.newPage();
   const gezien = new Set(), stuk = [];

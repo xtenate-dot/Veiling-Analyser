@@ -15,6 +15,9 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
   await page.waitForTimeout(400);
 
   check('Servermodus: geen vraag om API-sleutel', !(await page.isVisible('#apikey-bar')));
+  const hand = await page.evaluate(() => document.getElementById('tab-handleiding').textContent);
+  check('Handleiding: de vraag over gegevens staat één keer', (hand.match(/Waar worden mijn gegevens bewaard\?/g) || []).length === 1);
+  check('Handleiding in servermodus noemt geen Google Sheets, eigen API-sleutel of modelversies', !/Google Sheets|eigen API|API-sleutel|Anthropic-account|Haiku|Sonnet/.test(hand.replace(/Je hoeft zelf geen Anthropic-account of sleutel te hebben\./, '')), hand.match(/Google Sheets|eigen API|API-sleutel|Haiku|Sonnet/g));
   check('Welkomstscherm toont Account maken', await page.isVisible('#welkom-knoppen >> text=Account maken'));
   await page.screenshot({ path: OUT + '/srv-welkom.png' });
 
