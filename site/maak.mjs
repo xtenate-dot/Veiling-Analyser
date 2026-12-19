@@ -206,7 +206,7 @@ function prijzenInhoud(nl) {
     { titel: nl ? '60 analyses' : '60 analyses', wie: nl ? 'Voor wie af en toe biedt en niet vast wil zitten.' : 'For occasional bidders who want no commitment.', prijs: '€' + (nl ? '9,99' : '9.99'), per: nl ? 'eenmalig' : 'one-off', aantal: '60 analyses', stuk: perStuk(9.99, 60, nl),
       kenmerken: nl ? ['Verloopt niet', 'Geen abonnement', 'Alle functies van de app'] : ['Never expires', 'No subscription', 'All app features'], knop: nl ? 'Koop bundel' : 'Buy bundle' }
   ];
-  const perUur = { af_en_toe: 60, regelmatig: 60, handelaar: 120, handelaar_plus: 200 };
+  const perUur = { af_en_toe: 20, regelmatig: 20, handelaar: 40, handelaar_plus: 60 };
   const pak = PAKKETTEN.map(x => pakketKaart(nl, {
     titel: nl ? x.nl : x.en, wie: nl ? x.nlw : x.enw, top: x.top,
     prijs: '€' + (nl ? x.p : x.pe), per: nl ? 'per maand' : 'per month',
@@ -241,13 +241,13 @@ function prijzenInhoud(nl) {
     'Hetzelfde bod opnieuw doorrekenen kost geen analyse.',
     'Met een abonnement gebruik je eerst de analyses van die maand en daarna pas je bundel.',
     'Analyses van een abonnement die je niet gebruikt, vervallen aan het eind van de maand. Bundels niet.',
-    'Tegen misbruik kun je hooguit 60 analyses per uur doen; met Handelaar 120 en met Handelaar Plus 200.'
+    'Tegen misbruik kun je hooguit 20 analyses per uur doen; met Handelaar 40 en met Handelaar Plus 60.'
   ] : [
     'A failed analysis does not count.',
     'Recalculating a different bid is free.',
     'With a subscription, the month\'s analyses are used first, then your bundle.',
     'Unused subscription analyses expire at the end of the month. Bundles do not.',
-    'To prevent abuse, you can run up to 60 analyses an hour; 120 with Trader and 200 with Trader Plus.'
+    'To prevent abuse, you can run up to 20 analyses an hour; 40 with Trader and 60 with Trader Plus.'
   ]).map(x => `<li>${x}</li>`).join('')}</ul>
   <p style="margin-top:14px">${nl ? 'Betalen kan met' : 'Pay with'}</p><div class="betaal"><span>iDEAL</span><span>Bancontact</span><span>${nl ? 'Creditcard' : 'Credit card'}</span></div>
   <p class="bron" style="margin-top:14px">${nl ? 'Betalen gaat via Stripe. Je betaalgegevens gaan rechtstreeks naar Stripe; wij zien ze niet.' : 'Payments are handled by Stripe. Your payment details go straight to Stripe; we never see them.'}</p>
