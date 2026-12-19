@@ -26,7 +26,7 @@ function kop(taal, actief) {
 function voet(taal) {
   const nl = taal === 'nl';
   return `<footer class="voet"><div class="wrap raster">
-  <div><b>Veiling Analyser</b>${nl ? 'Veiling Analyser is een handelsnaam van' : 'Veiling Analyser is a trade name of'} ${BEDRIJF.naam}.<br>${BEDRIJF.adres}<br>KvK ${BEDRIJF.kvk} · ${nl ? 'btw' : 'VAT'} ${BEDRIJF.btw}<br><a href="mailto:${BEDRIJF.email}">${BEDRIJF.email}</a></div>
+  <div><span style="font-weight:700;color:var(--ink)">Veiling Analyser</span> ${nl ? 'is een handelsnaam van' : 'is a trade name of'} ${BEDRIJF.naam}.<br>${BEDRIJF.adres}<br>KvK ${BEDRIJF.kvk} · ${nl ? 'btw' : 'VAT'} ${BEDRIJF.btw}<br><a href="mailto:${BEDRIJF.email}">${BEDRIJF.email}</a></div>
   <div><b>${nl ? 'Website' : 'Website'}</b><ul><li><a href="${nl ? '/prijzen' : '/en/pricing'}">${nl ? 'Prijzen' : 'Pricing'}</a></li><li><a href="/veilinggids/">${nl ? 'Veilinggids' : 'Auction guide (Dutch)'}</a></li>${nl ? '<li><a href="/verhalen/">Verhalen</a></li><li><a href="/hoe-we-rekenen">Zo rekent de app</a></li><li><a href="/over">Over ons en contact</a></li>' : ''}</ul></div>
   <div><b>${nl ? 'Juridisch' : 'Legal'}</b><ul><li><a href="/privacy">${nl ? 'Privacybeleid' : 'Privacy policy (Dutch)'}</a></li><li><a href="/voorwaarden">${nl ? 'Voorwaarden' : 'Terms (Dutch)'}</a></li></ul></div>
   <div><b>${nl ? 'De app' : 'The app'}</b><ul><li><a href="/app">${nl ? 'Naar de app' : 'Open the app'}</a></li><li>© 2026 ${BEDRIJF.naam}</li></ul></div>
@@ -78,7 +78,8 @@ function voorbeeld(nl) {
 }
 const REVIEWS_JS = (nl) => `<script>
 (function(){
-  var box = document.getElementById('reviews'); if (!box) return;
+  // De sectie bestaat pas als er echte reviews zijn; zonder reviews staat er niets op de pagina.
+  var kop = ${nl ? "'Wat gebruikers zeggen'" : "'What users say'"};
   fetch('/api/reviews').then(function(r){ return r.ok ? r.json() : null; }).then(function(d){
     if (!d || !d.aantal) return;
     function esc(s){ return String(s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
@@ -87,8 +88,10 @@ const REVIEWS_JS = (nl) => `<script>
       h += '<div class="review"><div class="sterren" aria-label="' + x.sterren + ${nl ? "' van 5 sterren'" : "' out of 5 stars'"} + '">' + '★★★★★'.slice(0, x.sterren) + '<span style="color:var(--line-2)">' + '★★★★★'.slice(x.sterren) + '</span></div><p style="margin:8px 0 0">' + esc(x.tekst) + '</p><p class="naam">' + esc(x.naam) + ' · ' + esc(x.datum) + '</p></div>';
     });
     h += '</div><p class="bron" style="margin-top:14px">' + esc(d.uitleg) + '</p>';
-    document.getElementById('reviews-lijst').innerHTML = h;
-    box.classList.add('zichtbaar');
+    var box = document.createElement('section'); box.id = 'reviews'; box.className = 'sectie sectie-wit reviews zichtbaar';
+    box.innerHTML = '<div class="wrap"><h2>' + kop + '</h2><div id="reviews-lijst">' + h + '</div></div>';
+    var vraag = document.querySelector('details.vraag'); var plek = vraag && vraag.closest('section');
+    if (plek && plek.parentNode) plek.parentNode.insertBefore(box, plek); else document.querySelector('main, body').appendChild(box);
   }).catch(function(){});
 })();
 </script>`;
@@ -159,7 +162,7 @@ const HOME_NL = pagina({
   <p class="melding" style="margin-top:24px">De app bekijkt foto's om het product te herkennen, maar ziet niet elk detail. Controleer zelf of er geen schade of defecte onderdelen zijn, het liefst op de kijkdag.</p>
 </div></section>
 
-<section class="sectie sectie-wit reviews" id="reviews"><div class="wrap"><h2>Wat gebruikers zeggen</h2><div id="reviews-lijst"></div></div></section>
+
 
 <section class="sectie"><div class="wrap smal">
   <h2>Veelgestelde vragen</h2>
@@ -531,7 +534,7 @@ const HOME_EN = pagina({
   </div>
   <p class="melding" style="margin-top:24px">The app looks at photos to recognise the product, but it cannot see every detail. Always check for damage or defective parts yourself, ideally on the viewing day.</p>
 </div></section>
-<section class="sectie sectie-wit reviews" id="reviews"><div class="wrap"><h2>What users say</h2><div id="reviews-lijst"></div></div></section>
+
 <section class="sectie sectie-donker"><div class="wrap rij" style="align-items:center">
   <div><h2 style="margin-bottom:8px">Paste your first lot</h2><p>10 free analyses. No payment details needed.</p></div>
   <div style="flex:0 1 auto"><a class="knop knop-messing" href="/app">Start free</a></div>
