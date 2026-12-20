@@ -145,6 +145,8 @@ r = await api('POST', '/api/registreer', { email: 'bot@voorbeeld.nl', wachtwoord
 check('Turnstile: ongeldig token → 403', r.status === 403 && tsVerzoek.secret === 'ts_geheim');
 r = await api('POST', '/api/registreer', { email: 'mens@voorbeeld.nl', wachtwoord: 'geheim123', turnstile: 'goed' });
 check('Turnstile: geldig token → 201', r.status === 201);
+{ const g = (await api('GET', '/api/gezondheid')).data;
+  check('Gezondheid: betalen_compleet is false zolang prijzen ontbreken, zonder namen prijs te geven', g.betalen === true && g.betalen_compleet === false && !JSON.stringify(g).includes('STRIPE_')); }
 check('Serverinfo geeft openbare sitekey', (await api('GET', '/api/gezondheid')).data.turnstile_sitekey === 'ts_site');
 delete env.TURNSTILE_SECRET; delete env.TURNSTILE_SITEKEY;
 
@@ -194,6 +196,7 @@ check('Andere gebruiker ziet ze niet', r.data.kavels.length === 0);
 r = await api('POST', '/api/afrekenen', { plan: 'regelmatig' }, token);
 const af = aanroepen.filter(a => a.url.includes('checkout/sessions')).pop();
 const velden = new URLSearchParams(af.opt.body);
+check('Checkout toont melding over directe start en bedenktijd bij abonnement', /direct begint/.test(velden.get('custom_text[submit][message]') || '') && /bedenktijd/.test(velden.get('custom_text[submit][message]') || ''));
 check('Afrekenen → Stripe Checkout-link', r.status === 200 && r.data.url.startsWith('https://checkout.stripe.com/'));
 check('Checkout: abonnement, juiste prijs, gebruiker gekoppeld', velden.get('mode') === 'subscription' && velden.get('line_items[0][price]') === 'price_basis' && velden.get('client_reference_id') === '1' && velden.get('customer_email') === 'jan@voorbeeld.nl');
 r = await api('POST', '/api/afrekenen', { plan: 'gratis' }, token);
@@ -383,6 +386,7 @@ await bevestig(tkK, 'kavels@voorbeeld.nl');
 r = await api('POST', '/api/afrekenen', { bundel: 'b25' }, tkK);
 const afB = new URLSearchParams(aanroepen.filter(a => a.url.includes('checkout/sessions')).pop().opt.body);
 check('Bundel kopen → eenmalige betaling met bundel in metadata', r.status === 200 && afB.get('mode') === 'payment' && afB.get('line_items[0][price]') === 'price_b25' && afB.get('metadata[bundel]') === 'b25');
+check('Checkout toont melding over direct beschikbaar en herroepingsrecht bij bundel', /herroepingsrecht/.test(afB.get('custom_text[submit][message]') || ''));
 r = await api('POST', '/api/afrekenen', { bundel: 'b60' }, tkK);
 check('Bundel zonder Stripe-prijs is niet te koop → 400', r.status === 400);
 const evB = { type: 'checkout.session.completed', data: { object: { id: 'cs_bundel_1', mode: 'payment', payment_status: 'paid', client_reference_id: String(idK), metadata: { bundel: 'b25', gebruiker_id: String(idK) } } } };

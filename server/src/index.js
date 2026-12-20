@@ -1021,6 +1021,19 @@ async function stripe(env, methode, pad, velden) {
   if (!r.ok) { console.error('Stripe fout', r.status, JSON.stringify(data)); throw new Fout(502, 'stripe', 'De betaalservice gaf een fout. Probeer het later opnieuw.'); }
   return data;
 }
+// Is alles voor betalen ingesteld? Alleen een ja/nee naar buiten; welke ontbreekt gaat naar de eigenaar.
+function stripeOntbreekt(env) {
+  const weg = [];
+  if (!env.STRIPE_SECRET_KEY) weg.push('STRIPE_SECRET_KEY');
+  if (!env.STRIPE_WEBHOOK_SECRET) weg.push('STRIPE_WEBHOOK_SECRET');
+  const p = plannen(env), b = bundels(env);
+  Object.keys(p).forEach(k => { if (k !== 'gratis' && !p[k].prijs) weg.push('prijs ' + k); });
+  Object.keys(b).forEach(k => { if (!b[k].prijs) weg.push('prijs bundel ' + k); });
+  return weg;
+}
+// Tekst boven de betaalknop in Stripe Checkout (zie voorwaarden artikel 6). Laat deze door een jurist controleren.
+const AFREKEN_TEKST_ABO = 'Door te betalen vraag je uitdrukkelijk dat de dienst direct begint. Als consument heb je 14 dagen bedenktijd; herroep je daarna, dan betaal je alleen voor het deel van de maand dat je de dienst al had. Je kunt maandelijks opzeggen. Zie de voorwaarden op veilinganalyser.nl/voorwaarden.';
+const AFREKEN_TEKST_BUNDEL = 'Door te betalen vraag je uitdrukkelijk dat de analyses direct beschikbaar zijn en erken je dat je je herroepingsrecht verliest zodra je analyses hebt gebruikt. Zie de voorwaarden op veilinganalyser.nl/voorwaarden.';
 async function afrekenen(request, env) {
   const g = await huidigeGebruiker(request, env);
   if (!env.STRIPE_SECRET_KEY) throw new Fout(501, 'geen_betaling', 'Betalen is nog niet ingesteld.');
@@ -1030,7 +1043,7 @@ async function afrekenen(request, env) {
   const plan = b.plan ? plannen(env)[b.plan] : null;
   let velden;
   if (bundel) {
-    if (!bundel.prijs) { console.error('Bundel zonder Stripe-prijs:', b.bundel); throw new Fout(400, 'bundel', 'Deze bundel is op dit moment niet beschikbaar. Kies een andere bundel of probeer het later opnieuw.'); }
+    if (!bundel.prijs) { console.error('Bundel zonder Stripe-prijs:', b.bundel); await meldEigenaar(env, 'stripe_instelling', 'Betalen niet volledig ingesteld', 'Een klant probeerde te betalen, maar er ontbreekt iets in Cloudflare: ' + stripeOntbreekt(env).join(', ') + '. Zet dit als variabele of secret bij Workers & Pages → veiling-analyser → Settings.'); throw new Fout(400, 'bundel', 'Deze bundel is op dit moment niet beschikbaar. Kies een andere bundel of probeer het later opnieuw.'); }
     // Losse bundel: eenmalige betaling; het tegoed komt erbij via de webhook
     velden = {
       'mode': 'payment',
@@ -1041,10 +1054,11 @@ async function afrekenen(request, env) {
       'client_reference_id': String(g.id),
       'metadata[gebruiker_id]': String(g.id),
       'metadata[bundel]': String(b.bundel),
+      'custom_text[submit][message]': AFREKEN_TEKST_BUNDEL,
       'locale': 'nl'
     };
   } else {
-    if (!plan || !plan.prijs) { console.error('Abonnement zonder Stripe-prijs of onbekend:', b.plan); throw new Fout(400, 'plan', plan ? 'Dit abonnement is op dit moment niet beschikbaar. Kies een ander abonnement of probeer het later opnieuw.' : 'Onbekend abonnement.'); }
+    if (!plan || !plan.prijs) { console.error('Abonnement zonder Stripe-prijs of onbekend:', b.plan); if (plan) await meldEigenaar(env, 'stripe_instelling', 'Betalen niet volledig ingesteld', 'Een klant probeerde te betalen, maar er ontbreekt iets in Cloudflare: ' + stripeOntbreekt(env).join(', ') + '. Zet dit als variabele of secret bij Workers & Pages → veiling-analyser → Settings.'); throw new Fout(400, 'plan', plan ? 'Dit abonnement is op dit moment niet beschikbaar. Kies een ander abonnement of probeer het later opnieuw.' : 'Onbekend abonnement.'); }
     if (g.stripe_abonnement && ['active', 'trialing', 'past_due', 'unpaid', 'incomplete'].includes(g.abonnement_status)) {
       throw new Fout(409, 'heeft_abonnement', 'Je hebt al een abonnement. Overstappen doe je via Abonnement beheren.');
     }
@@ -1057,6 +1071,7 @@ async function afrekenen(request, env) {
       'client_reference_id': String(g.id),
       'subscription_data[metadata][gebruiker_id]': String(g.id),
       'allow_promotion_codes': 'true',
+      'custom_text[submit][message]': AFREKEN_TEKST_ABO,
       'locale': 'nl'
     };
   }
@@ -1093,7 +1108,8 @@ async function stripeWebhook(request, env) {
   const delen = Object.create(null);
   kop.split(',').forEach(d => { const i = d.indexOf('='); if (i > 0) { const k = d.slice(0, i).trim(); (delen[k] = delen[k] || []).push(d.slice(i + 1).trim()); } });
   const t = delen.t && delen.t[0];
-  if (!t || !env.STRIPE_WEBHOOK_SECRET) throw new Fout(400, 'handtekening', 'Ongeldige handtekening.');
+  if (!env.STRIPE_WEBHOOK_SECRET) { await meldEigenaar(env, 'stripe_instelling', 'Betalen niet volledig ingesteld', 'Stripe stuurt een bevestiging, maar STRIPE_WEBHOOK_SECRET ontbreekt. Betalingen worden daardoor niet bijgeschreven. Zet het ondertekeningsgeheim (whsec_...) als secret bij Workers & Pages → veiling-analyser → Settings.'); throw new Fout(400, 'handtekening', 'Ongeldige handtekening.'); }
+  if (!t) throw new Fout(400, 'handtekening', 'Ongeldige handtekening.');
   if (Math.abs(Date.now() / 1000 - Number(t)) > 300) throw new Fout(400, 'handtekening', 'Verlopen handtekening.');
   const verwacht = await hmacHex(env.STRIPE_WEBHOOK_SECRET, t + '.' + ruw);
   if (!(delen.v1 || []).some(v => gelijk(v, verwacht))) throw new Fout(400, 'handtekening', 'Ongeldige handtekening.');
@@ -1136,7 +1152,7 @@ async function stripeWebhook(request, env) {
 // ── Router ───────────────────────────────────────────────────────────────────
 const ROUTES = {
   // Openbare informatie voor de app: is betalen ingesteld, is een uitnodigingscode nodig
-  'GET /api/gezondheid': async (req, env) => json({ ok: true, betalen: !!env.STRIPE_SECRET_KEY, uitnodiging: !!env.UITNODIGINGSCODE, welkom: WELKOM(env), limiet_gratis: plannen(env).gratis.limiet,
+  'GET /api/gezondheid': async (req, env) => json({ ok: true, betalen: !!env.STRIPE_SECRET_KEY, betalen_compleet: stripeOntbreekt(env).length === 0, uitnodiging: !!env.UITNODIGINGSCODE, welkom: WELKOM(env), limiet_gratis: plannen(env).gratis.limiet,
     emailcontrole: emailControle(env), turnstile_sitekey: env.TURNSTILE_SECRET && env.TURNSTILE_SITEKEY ? env.TURNSTILE_SITEKEY : null }),
   'POST /api/registreer': registreer,
   'POST /api/inloggen': inloggen,

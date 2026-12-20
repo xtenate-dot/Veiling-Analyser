@@ -235,6 +235,12 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   await page.click('#modal-actions .btn-primary');
   check('Instellingen opslaan via venster (25%)', await page.evaluate(() => getInst().doelmarge) === 0.25);
   await page.evaluate(() => closeModal());
+  // De knop voor meerdere links is zichtbaar op het analysescherm en opent het venster
+  await page.evaluate(() => nieuwKavel());
+  check('Knop "Meerdere links plakken" is zichtbaar', await page.isVisible('#batch-btn') && /Meerdere links plakken/.test(await page.textContent('#batch-btn')));
+  await page.click('#batch-btn');
+  check('Knop opent het venster voor meerdere kavels', await page.isVisible('#batch-links'));
+  await page.evaluate(() => closeModal());
   // Venster met geplakte links mag niet sluiten door ernaast te klikken of Escape
   await page.evaluate(() => openBatch());
   await page.fill('#batch-links', 'https://www.testveiling.nl/kavel/1\nhttps://www.testveiling.nl/kavel/2');
