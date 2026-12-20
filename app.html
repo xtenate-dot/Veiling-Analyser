@@ -198,8 +198,9 @@
           </div>
 
           <label class="ctl-check" style="margin:0 0 14px"><input type="checkbox" id="prijs-hergebruik" checked> Prijzen hergebruiken als dit product de afgelopen 3 dagen al is opgezocht <span class="opt">(bespaart kosten)</span></label>
-          <div class="help" style="margin:-4px 0 12px">Meerdere kavels? <button type="button" class="linkje" onclick="openBatch()">Plak een lijst met links</button> en laat ze na elkaar analyseren.</div>
           <button class="btn btn-primary btn-lg btn-block" id="analyse-btn" onclick="analyseer()"><span id="analyse-btn-txt">Analyseer kavel</span></button>
+          <button type="button" class="btn btn-secondary btn-block" id="batch-btn" onclick="openBatch()" style="margin-top:10px">Meerdere links plakken</button>
+          <div class="help" style="margin:6px 0 0;text-align:center">Plak een lijst met links en laat ze na elkaar analyseren.</div>
           <div class="msg err" id="analyse-err" role="alert"></div>
         </div>
 
