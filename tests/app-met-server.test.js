@@ -67,7 +67,7 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
   check('Batch: 2 gelukt, daarna stopt hij bij de limiet met uitleg', await page.evaluate(() => kavels.length === 3) && /gratis analyses zijn op/.test(tekst), tekst);
   await page.screenshot({ path: OUT + '/srv-batch.png' });
   await page.click('#modal-actions .btn-primary');
-  check('Knop Abonnement kiezen opent abonnementen', await page.isVisible('text=Kies Regelmatig'));
+  check('Knop Abonnement kiezen opent abonnementen', await page.isVisible('text=Kies Bieder'));
   await page.screenshot({ path: OUT + '/srv-account.png' });
   await page.evaluate(() => closeModal());
 
@@ -157,7 +157,7 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
   await pk.route('**/api/afrekenen', async r => { afreken.push(JSON.parse(r.request().postData() || '{}')); await r.fulfill({ contentType: 'application/json', body: JSON.stringify({ url: 'http://localhost:8080/app.html?betaald=1' }) }); });
   await pk.goto('http://localhost:8080/app.html?kies=regelmatig');
   await pk.waitForSelector('#li-email', { timeout: 5000 });
-  check('Gekozen pakket: registratiescherm noemt de keuze', /Je koos Regelmatig/.test(await pk.textContent('#modal-body')));
+  check('Gekozen pakket: registratiescherm noemt de keuze', /Je koos Bieder/.test(await pk.textContent('#modal-body')));
   check('Keuze staat niet meer in de adresbalk', !/kies=/.test(pk.url()));
   await pk.fill('#li-email', 'kiezer@voorbeeld.nl'); await pk.fill('#li-ww', 'geheim789');
   await pk.click('#modal-actions .btn-primary');

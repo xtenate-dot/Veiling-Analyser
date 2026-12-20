@@ -15,10 +15,10 @@ function plannen(env) {
   const uur = Number(env.MAX_PER_UUR || 20);
   return {
     gratis: { naam: 'Gratis', limiet: Number(env.LIMIET_GRATIS || 0), perUur: uur },
-    af_en_toe: { naam: 'Af en toe', limiet: Number(env.LIMIET_AF_EN_TOE || 20), perUur: uur, prijs: env.STRIPE_PRICE_AF_EN_TOE },
-    regelmatig: { naam: 'Regelmatig', limiet: Number(env.LIMIET_REGELMATIG || 60), perUur: uur, prijs: env.STRIPE_PRICE_REGELMATIG },
+    af_en_toe: { naam: 'Starter', limiet: Number(env.LIMIET_AF_EN_TOE || 20), perUur: uur, prijs: env.STRIPE_PRICE_AF_EN_TOE },
+    regelmatig: { naam: 'Bieder', limiet: Number(env.LIMIET_REGELMATIG || 60), perUur: uur, prijs: env.STRIPE_PRICE_REGELMATIG },
     handelaar: { naam: 'Handelaar', limiet: Number(env.LIMIET_HANDELAAR || 150), perUur: uur * 2, prijs: env.STRIPE_PRICE_HANDELAAR },
-    handelaar_plus: { naam: 'Handelaar Plus', limiet: Number(env.LIMIET_HANDELAAR_PLUS || 380), perUur: uur * 3, prijs: env.STRIPE_PRICE_HANDELAAR_PLUS }
+    handelaar_plus: { naam: 'Pro', limiet: Number(env.LIMIET_HANDELAAR_PLUS || 380), perUur: uur * 3, prijs: env.STRIPE_PRICE_HANDELAAR_PLUS }
   };
 }
 // Losse bundels: eenmalig betalen, tegoed verloopt niet
@@ -1030,7 +1030,7 @@ async function afrekenen(request, env) {
   const plan = b.plan ? plannen(env)[b.plan] : null;
   let velden;
   if (bundel) {
-    if (!bundel.prijs) throw new Fout(400, 'bundel', 'Deze bundel is niet te koop.');
+    if (!bundel.prijs) { console.error('Bundel zonder Stripe-prijs:', b.bundel); throw new Fout(400, 'bundel', 'Deze bundel is op dit moment niet beschikbaar. Kies een andere bundel of probeer het later opnieuw.'); }
     // Losse bundel: eenmalige betaling; het tegoed komt erbij via de webhook
     velden = {
       'mode': 'payment',
@@ -1044,7 +1044,7 @@ async function afrekenen(request, env) {
       'locale': 'nl'
     };
   } else {
-    if (!plan || !plan.prijs) throw new Fout(400, 'plan', 'Onbekend abonnement.');
+    if (!plan || !plan.prijs) { console.error('Abonnement zonder Stripe-prijs of onbekend:', b.plan); throw new Fout(400, 'plan', plan ? 'Dit abonnement is op dit moment niet beschikbaar. Kies een ander abonnement of probeer het later opnieuw.' : 'Onbekend abonnement.'); }
     if (g.stripe_abonnement && ['active', 'trialing', 'past_due', 'unpaid', 'incomplete'].includes(g.abonnement_status)) {
       throw new Fout(409, 'heeft_abonnement', 'Je hebt al een abonnement. Overstappen doe je via Abonnement beheren.');
     }

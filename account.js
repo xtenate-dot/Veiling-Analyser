@@ -242,7 +242,7 @@ function toonAccount() {
   openModal('Account', h, acties);
 }
 // ── Gekozen pakket van de prijzenpagina: bewaard tot na registratie en bevestiging, dan direct naar de betaling ──
-var KIES_NAMEN = { af_en_toe: 'Af en toe', regelmatig: 'Regelmatig', handelaar: 'Handelaar', handelaar_plus: 'Handelaar Plus', b25: 'bundel van 16 analyses', b60: 'bundel van 35 analyses' };
+var KIES_NAMEN = { af_en_toe: 'Starter', regelmatig: 'Bieder', handelaar: 'Handelaar', handelaar_plus: 'Pro', b25: 'bundel van 16 analyses', b60: 'bundel van 35 analyses' };
 function bewaarKeuze(k) { if (KIES_NAMEN[k]) { try { localStorage.setItem('va_kies', JSON.stringify({ k: k, t: Date.now() })); } catch (e) {} } }
 function leesKeuze() {
   try {
