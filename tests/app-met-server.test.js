@@ -109,6 +109,66 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
   await page.waitForTimeout(500);
   check('Gedeelde link ingevuld in het formulier', await page.inputValue('#kavel-url') === 'https://www.testveiling.nl/kavel/123');
 
+  // ── Accounts zien elkaars kavels nooit (zelfde browser) ──
+  const lokaal = () => page.evaluate(() => ({ kavels: kavels.length, opslag: localStorage.getItem('hnvi_kavels'), eigenaar: localStorage.getItem('va_eigenaar') }));
+  await page.evaluate(() => switchTab('overzicht'));
+  await page.waitForTimeout(1600); // laatste wijzigingen naar de server
+  const voorUit = await lokaal();
+  check('Voor uitloggen: kavels en eigenaar bewaard', voorUit.kavels === 3 && !!voorUit.eigenaar, voorUit.eigenaar);
+  await page.evaluate(() => uitloggen());
+  await page.waitForFunction(() => !window.account, null, { timeout: 5000 });
+  const naUit = await lokaal();
+  check('Na uitloggen: geen kavels meer in geheugen of opslag', naUit.kavels === 0 && (!naUit.opslag || naUit.opslag === '[]') && !naUit.eigenaar, naUit);
+  await page.evaluate(() => vraagInloggen('registreren'));
+  await page.fill('#li-email', 'tweede@voorbeeld.nl');
+  await page.fill('#li-ww', 'geheim456');
+  await page.click('#modal-actions .btn-primary');
+  await page.waitForFunction(() => window.account && window.account.email === 'tweede@voorbeeld.nl', null, { timeout: 8000 });
+  await page.waitForTimeout(800);
+  const nieuw = await lokaal();
+  check('Nieuw account in dezelfde browser ziet geen kavels van het vorige account', nieuw.kavels === 0 && !/Bosch/.test(nieuw.opslag || ''), nieuw);
+  await page.waitForTimeout(1600);
+  const mijn = await page.evaluate(async () => (await apiCall('/api/kavels')).kavels.length);
+  check('En er is niets naar het nieuwe account geüpload', mijn === 0, mijn);
+  // Oude gegevens zonder eigenaar (van vóór deze controle) worden niet overgenomen
+  await page.evaluate(() => uitloggen());
+  await page.waitForFunction(() => !window.account);
+  await page.evaluate(() => { localStorage.setItem('hnvi_kavels', JSON.stringify([{ id: 'oud1', titel: 'Vreemd kavel', status: 'actief', pagina: {}, prijzen: null }])); localStorage.removeItem('va_eigenaar'); });
+  await page.reload(); await page.waitForTimeout(500);
+  await page.evaluate(() => vraagInloggen('inloggen'));
+  await page.fill('#li-email', 'tweede@voorbeeld.nl'); await page.fill('#li-ww', 'geheim456');
+  await page.click('#modal-actions .btn-primary');
+  await page.waitForFunction(() => window.account, null, { timeout: 8000 });
+  await page.waitForTimeout(800);
+  check('Kavels zonder bekende eigenaar worden bij inloggen niet overgenomen', await page.evaluate(() => kavels.length === 0 && !/Vreemd/.test(localStorage.getItem('hnvi_kavels') || '')));
+  await page.evaluate(() => uitloggen()); await page.waitForFunction(() => !window.account);
+  await page.evaluate(() => vraagInloggen('inloggen'));
+  await page.fill('#li-email', 'klant@voorbeeld.nl'); await page.fill('#li-ww', 'geheim123');
+  await page.click('#modal-actions .btn-primary');
+  await page.waitForFunction(() => window.kavels && kavels.length === 3, null, { timeout: 8000 }).catch(() => {});
+  check('Terug inloggen op het eerste account: kavels komen van de server terug', await page.evaluate(() => kavels.length === 3));
+
+  // ── Gekozen pakket van de prijzenpagina: registratie, dan direct naar Stripe Checkout ──
+  const ctxK = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const pk = await ctxK.newPage();
+  await pk.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await pk.route('**/config.js', r => r.fulfill({ contentType: 'application/javascript', body: "window.VA_CONFIG = { api: 'http://localhost:8787', prijzen: { regelmatig: '€ 12,99 per maand' } };" }));
+  const afreken = [];
+  await pk.route('**/api/afrekenen', async r => { afreken.push(JSON.parse(r.request().postData() || '{}')); await r.fulfill({ contentType: 'application/json', body: JSON.stringify({ url: 'http://localhost:8080/app.html?betaald=1' }) }); });
+  await pk.goto('http://localhost:8080/app.html?kies=regelmatig');
+  await pk.waitForSelector('#li-email', { timeout: 5000 });
+  check('Gekozen pakket: registratiescherm noemt de keuze', /Je koos Regelmatig/.test(await pk.textContent('#modal-body')));
+  check('Keuze staat niet meer in de adresbalk', !/kies=/.test(pk.url()));
+  await pk.fill('#li-email', 'kiezer@voorbeeld.nl'); await pk.fill('#li-ww', 'geheim789');
+  await pk.click('#modal-actions .btn-primary');
+  await pk.waitForFunction(() => window.account && window.account.email === 'kiezer@voorbeeld.nl', null, { timeout: 8000 });
+  await pk.waitForTimeout(1200);
+  check('Na registratie start meteen de betaling voor het gekozen abonnement', afreken.length === 1 && afreken[0].plan === 'regelmatig', afreken);
+  await pk.goto('http://localhost:8080/app.html?kies=b25');
+  await pk.waitForTimeout(1500);
+  check('Ingelogd met gekozen bundel: Checkout voor de bundel', afreken.length === 2 && afreken[1].bundel === 'b25', afreken);
+  await ctxK.close();
+
   check('Geen JavaScript-fouten', jsFouten.length === 0, jsFouten);
   await browser.close();
   console.log(fouten ? '\n' + fouten + ' FOUT(EN)' : '\nALLES OK');

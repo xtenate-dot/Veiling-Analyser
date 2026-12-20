@@ -56,7 +56,7 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
   check('Juist wachtwoord: uitgelogd en sessie gewist', await page.evaluate(() => !localStorage.getItem('va_sessie')));
   const na = await fetch('http://localhost:8787/api/inloggen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, wachtwoord: 'geheim123' }) });
   check('Inloggen met het verwijderde account lukt niet meer', na.status === 401);
-  check('Kavels op het apparaat blijven staan', await page.evaluate(() => kavels.some(k => k.titel === 'Testkavel privacy')));
+  check('Kavels van het verwijderde account worden ook van het apparaat gehaald', await page.evaluate(() => kavels.length === 0 && !localStorage.getItem('hnvi_kavels')));
 
   for (const p of ['privacy.html', 'voorwaarden.html']) {
     await page.goto('http://localhost:8080/' + p);

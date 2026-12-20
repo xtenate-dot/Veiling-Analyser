@@ -78,7 +78,7 @@ function vraagInloggen(modus) {
       '<button type="button" role="tab" class="' + (modus === 'inloggen' ? 'active' : '') + '" onclick="vraagInloggen(\'inloggen\')">Inloggen</button>' +
       '<button type="button" role="tab" class="' + (modus === 'registreren' ? 'active' : '') + '" onclick="vraagInloggen(\'registreren\')">Account maken</button></div>';
   }
-  if (modus === 'registreren') h += '<p class="help" style="margin:0 0 12px">' + welkomTekst() + (serverInfo && serverInfo.betalen ? ' Een bundel of abonnement kies je later, als je wilt.' : '') + '</p>';
+  if (modus === 'registreren') h += '<p class="help" style="margin:0 0 12px">' + welkomTekst() + (leesKeuze() ? ' Je koos ' + KIES_NAMEN[leesKeuze()] + ': na het bevestigen van je e-mailadres ga je direct door naar de betaling.' : (serverInfo && serverInfo.betalen ? ' Een bundel of abonnement kies je later, als je wilt.' : '')) + '</p>';
   if (modus === 'vergeten') h += '<p class="help" style="margin:0 0 12px">Vul je e-mailadres in. Je krijgt een link om een nieuw wachtwoord te kiezen.</p>';
   h += '<div class="form-rij"><label for="li-email">E-mailadres</label><input class="input" id="li-email" type="email" autocomplete="email" onkeydown="if(event.key===\'Enter\')inlogVerstuur(\'' + modus + '\')"></div>';
   if (modus !== 'vergeten') {
@@ -142,6 +142,7 @@ async function codeVerstuur() {
     var d = await apiCall('/api/verifieer', { method: 'POST', body: { code: v } });
     account = d.account; werkAccountBij(); closeModal();
     toast('E-mailadres bevestigd. Je kunt nu analyseren.');
+    startKeuze();
   } catch (e) { toonMsg('code-err', e.message); var el = document.getElementById('code-in'); if (el) el.select(); }
   finally { codeBezig = false; }
 }
@@ -167,7 +168,7 @@ async function inlogVerstuur(modus) {
     closeModal();
     await haalKavelsVanServer();
     if (!account.email_geverifieerd) vraagCode(data.mail_fout);
-    else toast(modus === 'registreren' ? 'Welkom! Je account is klaar.' : 'Ingelogd als ' + account.email);
+    else { toast(modus === 'registreren' ? 'Welkom! Je account is klaar.' : 'Ingelogd als ' + account.email); startKeuze(); }
     if (data.welkom_overgeslagen) toast('Vanaf dit internetadres zijn al meerdere accounts met gratis analyses gemaakt, dus dit account krijgt ze niet. Je kunt wel een bundel kopen.', null, true);
   } catch (e) {
     toonMsg('li-err', e.message);
@@ -206,6 +207,8 @@ function toonAccount() {
     (a.periode_einde && a.plan !== 'gratis' ? ' Je abonnement loopt tot ' + new Date(a.periode_einde).toLocaleDateString('nl-NL') + ' en wordt automatisch verlengd.' : '') +
     (vol && !a.kan_betalen ? ' Een ander bod doorrekenen kan wel gewoon.' : '') + '</div>';
   if (a.abonnement_status === 'past_due') h += '<div class="note">' + ic('alert') + '<span>De laatste betaling is niet gelukt. Werk je betaalgegevens bij via Abonnement beheren.</span></div>';
+  if (vol && a.kan_betalen) h += '<div class="note">' + ic('alert') + '<span>Je analyses zijn op. Kies hieronder een bundel of abonnement om door te gaan.</span></div>';
+  if (!a.kan_betalen) h += '<div class="note">' + ic('alert') + '<span>Bundels en abonnementen kopen is op dit moment nog niet mogelijk.</span></div>';
   if (a.kan_betalen) {
     var bund = (a.bundels || []).filter(function(b) { return b.te_koop; });
     if (bund.length) {
@@ -237,6 +240,27 @@ function toonAccount() {
   if (a.plan !== 'gratis' || a.abonnement_status) acties.push({ label: 'Abonnement beheren', cls: 'btn-secondary', keepOpen: true, fn: openPortaal });
   acties.push({ label: 'Sluiten', cls: 'btn-primary' });
   openModal('Account', h, acties);
+}
+// ── Gekozen pakket van de prijzenpagina: bewaard tot na registratie en bevestiging, dan direct naar de betaling ──
+var KIES_NAMEN = { af_en_toe: 'Af en toe', regelmatig: 'Regelmatig', handelaar: 'Handelaar', handelaar_plus: 'Handelaar Plus', b25: 'bundel van 16 analyses', b60: 'bundel van 35 analyses' };
+function bewaarKeuze(k) { if (KIES_NAMEN[k]) { try { localStorage.setItem('va_kies', JSON.stringify({ k: k, t: Date.now() })); } catch (e) {} } }
+function leesKeuze() {
+  try {
+    var v = JSON.parse(localStorage.getItem('va_kies') || 'null');
+    if (v && KIES_NAMEN[v.k] && Date.now() - v.t < 2 * 864e5) return v.k;
+  } catch (e) {}
+  return null;
+}
+function wisKeuze() { try { localStorage.removeItem('va_kies'); } catch (e) {} }
+// Als het account klaar is (ingelogd en e-mailadres bevestigd) en er een pakket gekozen is: open de Stripe Checkout
+async function startKeuze() {
+  var k = leesKeuze();
+  if (!k || !account || !account.email_geverifieerd) return;
+  wisKeuze();
+  if (!serverInfo || !serverInfo.betalen) { toast('Je koos ' + KIES_NAMEN[k] + ', maar betalen is op dit moment nog niet beschikbaar. Probeer het later opnieuw.', null, true); return; }
+  if (k.charAt(0) === 'b' && /^b\d+$/.test(k)) { toast('Je gaat naar de betaling voor de ' + KIES_NAMEN[k] + '...'); koopBundel(k); return; }
+  if (account.plan !== 'gratis') { toast('Je hebt al een abonnement. Wijzigen of opzeggen doe je via Abonnement beheren.', null, true); toonAccount(); return; }
+  toast('Je gaat naar de betaling voor ' + KIES_NAMEN[k] + '...'); afrekenen(k);
 }
 async function afrekenen(plan) {
   try { var d = await apiCall('/api/afrekenen', { method: 'POST', body: { plan: plan } }); location.href = d.url; }
@@ -325,7 +349,7 @@ function vraagVerwijderen() {
   var abo = account.plan !== 'gratis' && account.abonnement_status && account.abonnement_status !== 'canceled';
   var h = '<p style="margin:0 0 10px">Hiermee verwijder je je account <strong>' + esc(account.email) + '</strong> en de kavels die op de server staan. Dit kan niet ongedaan worden gemaakt.</p>' +
     (abo ? '<div class="note">' + ic('alert') + '<span>Je abonnement stopt direct. De lopende periode wordt niet terugbetaald.</span></div>' : '') +
-    '<p class="help" style="margin:0 0 12px">De kavels op dit apparaat blijven staan. Wil je ze bewaren, download dan eerst je gegevens.</p>' +
+    '<p class="help" style="margin:0 0 12px">Ook de kavels op dit apparaat worden gewist. Wil je ze bewaren, download dan eerst je gegevens.</p>' +
     '<div class="form-rij"><label for="vw-ww">Vul je wachtwoord in om te bevestigen</label><input class="input" id="vw-ww" type="password" autocomplete="current-password" onkeydown="if(event.key===\'Enter\')verwijderAccount()"></div>' +
     '<div class="msg err" id="vw-err" role="alert"></div>';
   openModal('Account verwijderen', h, [
@@ -340,19 +364,33 @@ async function verwijderAccount() {
   if (verwijderBezig) return; verwijderBezig = true;
   try {
     await apiCall('/api/account-verwijderen', { method: 'POST', body: { wachtwoord: ww } });
-    zetSessie(''); account = null; syncStand = {}; bewaarSyncStand(); werkAccountBij(); closeModal();
-    try { localStorage.removeItem('va_batch_laatst'); } catch (e2) {}
+    zetSessie(''); account = null; wisLokaleGegevens(); bewaarSyncStand(); werkAccountBij(); closeModal();
     toast('Je account is verwijderd.');
   } catch (e) { toonMsg('vw-err', e.message); }
   finally { verwijderBezig = false; }
 }
+// ── Lokale gegevens horen bij één account ──
+// Kavels en alles wat daaruit volgt staan op dit apparaat; bij uitloggen of een andere gebruiker wordt dat gewist,
+// zodat accounts elkaars kavels nooit zien (en nooit in elkaars account terechtkomen).
+var LOKALE_SLEUTELS = ['hnvi_kavels', 'va_prijscache', 'va_sync_stand', 'va_batch_laatst', 'va_agenda_url', 'va_meldingen', 'va_api_totaal', 'va_tarief_gevraagd'];
+function wisLokaleGegevens() {
+  LOKALE_SLEUTELS.forEach(function(k) { try { localStorage.removeItem(k); } catch (e) {} });
+  try { localStorage.removeItem('va_eigenaar'); } catch (e) {}
+  kavels = []; syncStand = {};
+  try { herberekenAlles(); updateBadge(); renderOverzicht(); renderGewonnen(); } catch (e) {}
+}
+function accountSleutel(a) { return a ? String(a.id || a.email || '') : ''; }
+function lokaalEigenaar() { try { return localStorage.getItem('va_eigenaar') || ''; } catch (e) { return ''; } }
+function zetLokaalEigenaar(a) { try { localStorage.setItem('va_eigenaar', accountSleutel(a)); } catch (e) {} }
 async function uitloggen() {
   // Meldingen van dit account horen niet meer op dit apparaat te komen
   try { var ab = await huidigAbonnement(); if (ab) { await apiCall('/api/push-uit', { method: 'POST', body: { endpoint: ab.endpoint } }); await ab.unsubscribe(); } } catch (e) {}
   try { localStorage.removeItem('va_agenda_url'); localStorage.removeItem('va_meldingen'); localStorage.removeItem('va_batch_laatst'); } catch (e) {}
+  // Wat nog niet op de server staat gaat eerst mee, daarna pas uitloggen en wissen
+  try { clearTimeout(syncTimer); if (account && serverModus()) { await stuurWijzigingen(); } } catch (e) {}
   try { await apiCall('/api/uitloggen', { method: 'POST' }); } catch (e) {}
-  zetSessie(''); account = null; syncStand = {}; bewaarSyncStand(); werkAccountBij();
-  toast('Uitgelogd. Je kavels blijven op dit apparaat staan.');
+  zetSessie(''); account = null; wisLokaleGegevens(); bewaarSyncStand(); werkAccountBij();
+  toast('Uitgelogd. De kavels van dit account zijn van dit apparaat gehaald; log in om ze weer te zien.');
 }
 
 // ── Kavels synchroniseren met de server ──
@@ -404,6 +442,9 @@ function toonKavelWaarschuwing(d) {
 async function haalKavelsVanServer() {
   if (!serverModus() || !account) return;
   try {
+    // Staan de kavels op dit apparaat van iemand anders (of van een onbekende)? Dan nooit samenvoegen.
+    var eig = lokaalEigenaar(), ik = accountSleutel(account);
+    if (eig !== ik) { if (kavels.length || eig) wisLokaleGegevens(); zetLokaalEigenaar(account); }
     var d = await apiCall('/api/kavels');
     var opServer = {};
     syncStand = {};

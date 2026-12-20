@@ -196,19 +196,19 @@ function pakketKaart(nl, k) {
     <p class="prijs">${k.prijs}${k.per ? `<small> ${k.per}</small>` : ''}</p>
     <p class="pk-aantal"><b>${k.aantal}</b><span>${k.stuk}</span></p>
     <ul class="pk-lijst">${k.kenmerken.map(x => `<li>${x}</li>`).join('')}</ul>
-    <a class="knop ${k.top ? 'knop-messing' : 'knop-twee'}" href="/app">${k.knop}</a></div>`;
+    <a class="knop ${k.top ? 'knop-messing' : 'knop-twee'}" href="/app?kies=${k.kies}">${k.knop}</a></div>`;
 }
 const perStuk = (prijs, n, nl) => { const v = Math.round(prijs / n * 100) / 100; return '€' + (nl ? v.toFixed(2).replace('.', ',') : v.toFixed(2)) + (nl ? ' per analyse' : ' per analysis'); };
 function prijzenInhoud(nl) {
   const bundels = [
-    { titel: nl ? '16 analyses' : '16 analyses', wie: nl ? 'Om de app rustig uit te proberen op een paar veilingen.' : 'To try the app on a few auctions.', prijs: '€' + (nl ? '4,99' : '4.99'), per: nl ? 'eenmalig' : 'one-off', aantal: '16 analyses', stuk: perStuk(4.99, 16, nl),
+    { kies: 'b25', titel: nl ? '16 analyses' : '16 analyses', wie: nl ? 'Om de app rustig uit te proberen op een paar veilingen.' : 'To try the app on a few auctions.', prijs: '€' + (nl ? '4,99' : '4.99'), per: nl ? 'eenmalig' : 'one-off', aantal: '16 analyses', stuk: perStuk(4.99, 16, nl),
       kenmerken: nl ? ['Verloopt niet', 'Geen abonnement', 'Alle functies van de app'] : ['Never expires', 'No subscription', 'All app features'], knop: nl ? 'Koop bundel' : 'Buy bundle' },
-    { titel: nl ? '35 analyses' : '35 analyses', wie: nl ? 'Voor wie af en toe biedt en niet vast wil zitten.' : 'For occasional bidders who want no commitment.', prijs: '€' + (nl ? '9,99' : '9.99'), per: nl ? 'eenmalig' : 'one-off', aantal: '35 analyses', stuk: perStuk(9.99, 35, nl),
+    { kies: 'b60', titel: nl ? '35 analyses' : '35 analyses', wie: nl ? 'Voor wie af en toe biedt en niet vast wil zitten.' : 'For occasional bidders who want no commitment.', prijs: '€' + (nl ? '9,99' : '9.99'), per: nl ? 'eenmalig' : 'one-off', aantal: '35 analyses', stuk: perStuk(9.99, 35, nl),
       kenmerken: nl ? ['Verloopt niet', 'Geen abonnement', 'Alle functies van de app'] : ['Never expires', 'No subscription', 'All app features'], knop: nl ? 'Koop bundel' : 'Buy bundle' }
   ];
   const perUur = { af_en_toe: 20, regelmatig: 20, handelaar: 40, handelaar_plus: 60 };
   const pak = PAKKETTEN.map(x => pakketKaart(nl, {
-    titel: nl ? x.nl : x.en, wie: nl ? x.nlw : x.enw, top: x.top,
+    kies: x.id, titel: nl ? x.nl : x.en, wie: nl ? x.nlw : x.enw, top: x.top,
     prijs: '€' + (nl ? x.p : x.pe), per: nl ? 'per maand' : 'per month',
     aantal: x.n.toLocaleString('nl-NL') + (nl ? ' analyses per maand' : ' analyses a month'), stuk: perStuk(Number(x.pe), x.n, nl),
     kenmerken: nl ? ['Alle functies van de app', 'Tot ' + perUur[x.id] + ' analyses per uur', 'Maandelijks opzegbaar'] : ['All app features', 'Up to ' + perUur[x.id] + ' analyses an hour', 'Cancel monthly'],
