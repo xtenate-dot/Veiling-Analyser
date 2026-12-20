@@ -50,7 +50,7 @@ LIMIET_HANDELAAR_PLUS = "380"
 DAGBUDGET_USD = "10"
 DAGBUDGET_PER_KLANT_USD = "0.25"
 DAGBUDGET_MAX_USD = "30"
-# Maximaal aantal analyses per klant per uur (Handelaar twee keer zoveel, Handelaar Plus drie keer zoveel)
+# Maximaal aantal analyses per klant per uur (Handelaar twee keer zoveel, Pro drie keer zoveel)
 MAX_PER_UUR = "20"
 # Hierheen gaan meldingen bij veel mislukte analyses of een (bijna) vol dagbudget
 EIGENAAR_EMAIL = "xtenate@gmail.com"

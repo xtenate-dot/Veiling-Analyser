@@ -212,7 +212,7 @@ check('Webhook met oude tijd → 400', r.status === 400);
 r = await webhook({ type: 'checkout.session.completed', data: { object: { mode: 'subscription', subscription: 'sub_1', client_reference_id: '1', customer: 'cus_1' } } });
 check('Webhook checkout → 200', r.status === 200);
 r = await api('GET', '/api/account', null, token);
-check('Na betaling: plan Regelmatig, limiet 120, periode-einde uit abonnementsitem', r.data.plan === 'regelmatig' && r.data.limiet === 120 && r.data.periode_einde === 1800000000000, r.data);
+check('Na betaling: plan Bieder, limiet 120, periode-einde uit abonnementsitem', r.data.plan === 'regelmatig' && r.data.limiet === 120 && r.data.periode_einde === 1800000000000, r.data);
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/4711' }, token);
 check('Na upgrade kan weer geanalyseerd worden', r.status === 200 && r.data.verbruik.limiet === 120);
 r = await api('POST', '/api/portaal', null, token);

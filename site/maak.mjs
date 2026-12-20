@@ -183,10 +183,10 @@ const HOME_NL = pagina({
 
 // ── Prijzen ──
 const PAKKETTEN = [
-  { id: 'af_en_toe', nl: 'Af en toe', en: 'Now and then', n: 20, p: '4,99', pe: '4.99', nlw: 'Voor wie een paar keer per maand op een veiling kijkt.', enw: 'For a few auctions a month.' },
-  { id: 'regelmatig', nl: 'Regelmatig', en: 'Regular', n: 60, p: '12,99', pe: '12.99', nlw: 'Voor wie elke week biedt of af en toe doorverkoopt.', enw: 'For weekly bidders and occasional resellers.', top: true },
+  { id: 'af_en_toe', nl: 'Starter', en: 'Starter', n: 20, p: '4,99', pe: '4.99', nlw: 'Voor wie een paar keer per maand op een veiling kijkt.', enw: 'For a few auctions a month.' },
+  { id: 'regelmatig', nl: 'Bieder', en: 'Bidder', n: 60, p: '12,99', pe: '12.99', nlw: 'Voor wie elke week biedt of af en toe doorverkoopt.', enw: 'For weekly bidders and occasional resellers.', top: true },
   { id: 'handelaar', nl: 'Handelaar', en: 'Trader', n: 150, p: '29,99', pe: '29.99', nlw: 'Voor wie kavels koopt om door te verkopen.', enw: 'For buying lots to resell.' },
-  { id: 'handelaar_plus', nl: 'Handelaar Plus', en: 'Trader Plus', n: 380, p: '69,99', pe: '69.99', nlw: 'Voor grote handelaren die dagelijks veel kavels bekijken.', enw: 'For large traders checking many lots a day.' }
+  { id: 'handelaar_plus', nl: 'Pro', en: 'Pro', n: 380, p: '69,99', pe: '69.99', nlw: 'Voor grote handelaren die dagelijks veel kavels bekijken.', enw: 'For large traders checking many lots a day.' }
 ];
 // Eén kaart; alle kaarten hebben dezelfde opbouw, zodat titel, prijs, kenmerken en knop op één lijn staan
 function pakketKaart(nl, k) {
@@ -241,13 +241,13 @@ function prijzenInhoud(nl) {
     'Hetzelfde bod opnieuw doorrekenen kost geen analyse.',
     'Met een abonnement gebruik je eerst de analyses van die maand en daarna pas je bundel.',
     'Analyses van een abonnement die je niet gebruikt, vervallen aan het eind van de maand. Bundels niet.',
-    'Tegen misbruik kun je hooguit 20 analyses per uur doen; met Handelaar 40 en met Handelaar Plus 60.'
+    'Tegen misbruik kun je hooguit 20 analyses per uur doen; met Handelaar 40 en met Pro 60.'
   ] : [
     'A failed analysis does not count.',
     'Recalculating a different bid is free.',
     'With a subscription, the month\'s analyses are used first, then your bundle.',
     'Unused subscription analyses expire at the end of the month. Bundles do not.',
-    'To prevent abuse, you can run up to 20 analyses an hour; 40 with Trader and 60 with Trader Plus.'
+    'To prevent abuse, you can run up to 20 analyses an hour; 40 with Trader and 60 with Pro.'
   ]).map(x => `<li>${x}</li>`).join('')}</ul>
   <p style="margin-top:14px">${nl ? 'Betalen kan met' : 'Pay with'}</p><div class="betaal"><span>iDEAL</span><span>Bancontact</span><span>${nl ? 'Creditcard' : 'Credit card'}</span></div>
   <p class="bron" style="margin-top:14px">${nl ? 'Betalen gaat via Stripe. Je betaalgegevens gaan rechtstreeks naar Stripe; wij zien ze niet.' : 'Payments are handled by Stripe. Your payment details go straight to Stripe; we never see them.'}</p>
