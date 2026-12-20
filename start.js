@@ -24,11 +24,18 @@ var bh = document.getElementById('bladwijzer'); if (bh) bh.innerHTML = bladwijze
 (async function() {
   var p = new URLSearchParams(location.search);
   var gedeeld = linkUitParameters();
-  if (p.get('betaald') || p.get('herstel') || gedeeld) history.replaceState(null, '', location.pathname);
+  var gekozen = p.get('kies');
+  if (p.get('betaald') || p.get('herstel') || gedeeld || gekozen) history.replaceState(null, '', location.pathname);
+  if (gekozen) bewaarKeuze(gekozen);
   if (serverModus()) {
     await laadServerInfo();
     await laadAccount();
     if (account) await haalKavelsVanServer();
+    if (leesKeuze()) {
+      if (!account) vraagInloggen('registreren');
+      else if (!account.email_geverifieerd) vraagCode();
+      else startKeuze();
+    }
     if (p.get('betaald') === '1') { toast('Bedankt! Je abonnement is actief.'); setTimeout(laadAccount, 2500); }
     if (p.get('betaald') === 'bundel') { toast('Bedankt! Je bundel wordt bijgeschreven.'); setTimeout(laadAccount, 2500); }
     if (p.get('betaald') === '0') toast('Betaling geannuleerd. Er is niets afgeschreven.');

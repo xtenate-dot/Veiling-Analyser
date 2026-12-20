@@ -179,7 +179,7 @@ async function startBatch() {
         rij.querySelector('.spinner').remove(); rij.querySelector('.bs').textContent = 'Mislukt'; rij.title = vriendelijkeFout(e);
         var reden = document.createElement('div'); reden.className = 'batch-reden'; reden.textContent = vriendelijkeFout(e); rij.parentNode.insertBefore(reden, rij.nextSibling);
       }
-      if (e.status === 402 || e.code === 'budget') { limiet = e.status === 402; toonFout('batch-err', e); gestopt = true; break; }
+      if (e.status === 402 || e.code === 'budget') { limiet = e.status === 402; toonFout('batch-err', e); gestopt = true; if (limiet) setTimeout(toonAccount, 1500); break; }
       // Wachten of drie mislukkingen achter elkaar: doorgaan heeft geen zin en kost alleen tegoed
       if (e.code === 'even_wachten' || e.code === 'te_vaak' || e.code === 'storing' || opRij >= 3) { toonFout('batch-err', e); gestopt = true; break; }
       continue;

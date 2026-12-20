@@ -52,7 +52,7 @@ const { chromium } = require('playwright');
     await p.goto('http://localhost:8090/' + pg);
     const hrefs = await p.evaluate(() => [...document.querySelectorAll('a[href^="/"]')].map(a => a.getAttribute('href').split('#')[0]));
     for (const h of hrefs) {
-      if (!h || gezien.has(h) || h === '/app') continue; gezien.add(h);
+      if (!h || gezien.has(h) || h === '/app' || h.startsWith('/app?kies=')) continue; gezien.add(h);
       let pad = h.endsWith('/') ? h + 'index.html' : (/\.\w+$/.test(h) ? h : h + '.html');
       const r = await p.request.get('http://localhost:8090' + pad);
       if (r.status() !== 200) stuk.push(h + ' (' + r.status() + ')');

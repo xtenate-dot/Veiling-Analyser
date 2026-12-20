@@ -226,7 +226,7 @@ async function accountInfo(env, g) {
   const gebruikt = await verbruikDezeMaand(env, g.id), saldo = await saldoVan(env, g.id);
   const kanBetalen = !!env.STRIPE_SECRET_KEY;
   return {
-    email: g.email, plan: plan, plan_naam: p[plan].naam,
+    id: g.id, email: g.email, plan: plan, plan_naam: p[plan].naam,
     gebruikt: gebruikt, limiet: p[plan].limiet, tegoed: saldo, beschikbaar: beschikbaarVan(p[plan].limiet, gebruikt, saldo),
     abonnement_status: g.abonnement_status || null, periode_einde: g.periode_einde || null,
     kan_betalen: kanBetalen,
