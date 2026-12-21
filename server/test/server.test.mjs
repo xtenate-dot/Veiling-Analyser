@@ -386,6 +386,7 @@ await bevestig(tkK, 'kavels@voorbeeld.nl');
 r = await api('POST', '/api/afrekenen', { bundel: 'b25' }, tkK);
 const afB = new URLSearchParams(aanroepen.filter(a => a.url.includes('checkout/sessions')).pop().opt.body);
 check('Bundel kopen → eenmalige betaling met bundel in metadata', r.status === 200 && afB.get('mode') === 'payment' && afB.get('line_items[0][price]') === 'price_b25' && afB.get('metadata[bundel]') === 'b25');
+check('Bundel kopen → Stripe maakt ook een factuur aan', afB.get('invoice_creation[enabled]') === 'true');
 check('Checkout toont melding over direct beschikbaar en herroepingsrecht bij bundel', /herroepingsrecht/.test(afB.get('custom_text[submit][message]') || ''));
 r = await api('POST', '/api/afrekenen', { bundel: 'b60' }, tkK);
 check('Bundel zonder Stripe-prijs is niet te koop → 400', r.status === 400);

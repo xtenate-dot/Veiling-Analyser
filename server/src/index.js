@@ -1054,6 +1054,7 @@ async function afrekenen(request, env) {
       'client_reference_id': String(g.id),
       'metadata[gebruiker_id]': String(g.id),
       'metadata[bundel]': String(b.bundel),
+      'invoice_creation[enabled]': 'true',
       'custom_text[submit][message]': AFREKEN_TEKST_BUNDEL,
       'locale': 'nl'
     };
