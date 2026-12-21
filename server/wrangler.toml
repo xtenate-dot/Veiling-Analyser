@@ -45,6 +45,15 @@ LIMIET_AF_EN_TOE = "20"
 LIMIET_REGELMATIG = "60"
 LIMIET_HANDELAAR = "150"
 LIMIET_HANDELAAR_PLUS = "380"
+# Stripe-prijs-ID's (geen geheimen). Staan hier, omdat gewone variabelen die alleen in het Cloudflare-dashboard
+# staan bij elke deploy worden gewist. Nu: SANDBOX-prijzen (20 dec 2026). Bij live gaan vervang je ze door de live-ID's.
+# STRIPE_SECRET_KEY en STRIPE_WEBHOOK_SECRET zijn wel geheim en blijven in Cloudflare staan.
+STRIPE_PRICE_AF_EN_TOE = "price_1UopcDDTk1bCoZsapxo2hPU8"
+STRIPE_PRICE_REGELMATIG = "price_1UopchDTk1bCoZsa5JwanMHW"
+STRIPE_PRICE_HANDELAAR = "price_1Uopd6DTk1bCoZsaUZLwTpZW"
+STRIPE_PRICE_HANDELAAR_PLUS = "price_1UopdQDTk1bCoZsaETlToAiF"
+STRIPE_PRICE_BUNDEL_25 = "price_1UopdsDTk1bCoZsaTp742qoa"
+STRIPE_PRICE_BUNDEL_60 = "price_1UopeFDTk1bCoZsaKSd6lc5n"
 # Veiligheidsplafond voor AI-kosten per 24 uur, voor alle klanten samen:
 # DAGBUDGET_USD plus DAGBUDGET_PER_KLANT_USD voor elke betalende klant (abonnement of bundel in de afgelopen 30 dagen)
 DAGBUDGET_USD = "10"
@@ -72,10 +81,7 @@ EMAIL_VAN = "Veiling Analyser <noreply@veilinganalyser.nl>"
 #   ANTHROPIC_API_KEY      (verplicht)
 #   STRIPE_SECRET_KEY      (voor betalen)
 #   STRIPE_WEBHOOK_SECRET  (voor betalen)
-#   STRIPE_PRICE_AF_EN_TOE, STRIPE_PRICE_REGELMATIG, STRIPE_PRICE_HANDELAAR, STRIPE_PRICE_HANDELAAR_PLUS
-#                          (prijs-ID's van de abonnementen, beginnen met price_, terugkerend per maand)
-#   STRIPE_PRICE_BUNDEL_25, STRIPE_PRICE_BUNDEL_60
-#                          (prijs-ID's van de losse bundels, eenmalig)
+#   (de STRIPE_PRICE_*-ID's staan bovenin bij [vars], niet in het dashboard)
 #   RESEND_API_KEY         (voor e-mailcontrole en wachtwoord vergeten)
 #   UITNODIGINGSCODE       (optioneel: alleen wie deze code invult kan een account maken)
 #   TURNSTILE_SECRET       (aanbevolen: geheime sleutel van Cloudflare Turnstile tegen nep-aanmeldingen)
