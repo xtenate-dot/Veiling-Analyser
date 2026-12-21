@@ -201,13 +201,8 @@ Doe dit eerst in **testmodus** (schakelaar rechtsboven in het Stripe-dashboard).
 ```bash
 npx wrangler secret put STRIPE_SECRET_KEY        # sk_test_... (later sk_live_...)
 npx wrangler secret put STRIPE_WEBHOOK_SECRET    # whsec_...
-# Eén Stripe-prijs (price_...) per pakket; zonder prijs is dat pakket niet te koop
-npx wrangler secret put STRIPE_PRICE_AF_EN_TOE        # €4,99 per maand
-npx wrangler secret put STRIPE_PRICE_REGELMATIG       # €12,99 per maand
-npx wrangler secret put STRIPE_PRICE_HANDELAAR        # €29,99 per maand
-npx wrangler secret put STRIPE_PRICE_HANDELAAR_PLUS   # €69,99 per maand
-npx wrangler secret put STRIPE_PRICE_BUNDEL_25        # €4,99 eenmalig (16 analyses)
-npx wrangler secret put STRIPE_PRICE_BUNDEL_60        # €9,99 eenmalig (35 analyses)
+# Let op: de prijs-ID's (price_...) zet je NIET als dashboardvariabele maar in server/wrangler.toml onder [vars]:
+# gewone dashboardvariabelen worden bij elke deploy gewist. Hieronder alleen ter herinnering welke namen er zijn.
 # Controle: https://veilinganalyser.nl/api/gezondheid moet "betalen": true tonen
 ```
 
