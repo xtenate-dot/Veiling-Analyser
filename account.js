@@ -88,6 +88,7 @@ function vraagInloggen(modus) {
   if (modus === 'registreren' && serverInfo && serverInfo.turnstile_sitekey) h += '<div id="ts-widget" style="margin:4px 0 10px;min-height:65px"></div>';
   if (modus === 'registreren' && serverInfo && serverInfo.uitnodiging) {
     h += '<div class="form-rij"><label for="li-code">Uitnodigingscode</label><input class="input" id="li-code" type="text" autocomplete="off" onkeydown="if(event.key===\'Enter\')inlogVerstuur(\'registreren\')"></div>';
+    if (serverInfo.toegang_aanvragen) h += '<button type="button" class="linkje" onclick="vraagToegang()">Nog geen code? Vraag toegang aan</button>';
   }
   if (modus === 'inloggen') h += '<button type="button" class="linkje" onclick="vraagInloggen(\'vergeten\')">Wachtwoord vergeten?</button>';
   if (modus === 'vergeten') h += '<button type="button" class="linkje" onclick="vraagInloggen(\'inloggen\')">Terug naar inloggen</button>';
@@ -98,6 +99,39 @@ function vraagInloggen(modus) {
     { label: modus === 'inloggen' ? 'Inloggen' : modus === 'registreren' ? 'Account maken' : 'Stuur herstellink', cls: 'btn-primary', keepOpen: true, fn: function() { inlogVerstuur(modus); } }
   ]);
   if (modus === 'registreren' && serverInfo && serverInfo.turnstile_sitekey) toonTurnstile();
+}
+
+// ── Toegang aanvragen: de beheerder krijgt een e-mail en kan een persoonlijke code sturen ──
+function vraagToegang() {
+  var h = '<p class="help" style="margin:0 0 12px">Vul je e-mailadres in. De beheerder krijgt een bericht en stuurt je een persoonlijke code als je mag meedoen. Dat kan even duren.</p>' +
+    '<div class="form-rij"><label for="tg-email">E-mailadres</label><input class="input" id="tg-email" type="email" autocomplete="email" onkeydown="if(event.key===\'Enter\')toegangVerstuur()"></div>' +
+    (serverInfo && serverInfo.turnstile_sitekey ? '<div id="ts-widget" style="margin:4px 0 10px;min-height:65px"></div>' : '') +
+    '<div class="msg err" id="tg-err" role="alert"></div>';
+  openModal('Toegang aanvragen', h, [
+    { label: 'Terug', cls: 'btn-secondary', keepOpen: true, fn: function() { vraagInloggen('registreren'); } },
+    { label: 'Aanvraag versturen', cls: 'btn-primary', keepOpen: true, fn: toegangVerstuur }
+  ]);
+  if (serverInfo && serverInfo.turnstile_sitekey) toonTurnstile();
+}
+var toegangBezig = false;
+async function toegangVerstuur() {
+  if (toegangBezig) return;
+  var email = (document.getElementById('tg-email') || {}).value || '';
+  toegangBezig = true;
+  try {
+    await apiCall('/api/toegang-aanvragen', { method: 'POST', body: { email: email.trim(), turnstile: tsToken || undefined } });
+    openModal('Aanvraag verstuurd', '<p style="margin:0">Bedankt! Als je mag meedoen, krijg je een e-mail met een persoonlijke code op <strong>' + esc(email.trim()) + '</strong>. Kijk ook bij ongewenste e-mail.</p>', [{ label: 'Sluiten', cls: 'btn-primary' }]);
+  } catch (e) {
+    toonMsg('tg-err', e.message);
+    if (e.code === 'bot' && window.turnstile && tsWidget != null) { try { window.turnstile.reset(tsWidget); } catch (x) {} tsToken = null; }
+  } finally { toegangBezig = false; }
+}
+// Link uit de uitnodigingsmail: e-mailadres en code worden voor je ingevuld
+function vraagInloggenMetUitnodiging(code, email) {
+  vraagInloggen('registreren');
+  var e = document.getElementById('li-email'), c = document.getElementById('li-code');
+  if (e && email) e.value = email;
+  if (c && code) c.value = code;
 }
 
 // ── Cloudflare Turnstile: onzichtbare controle of er een mens aanmeldt ──
@@ -204,7 +238,7 @@ function toonAccount() {
   if (a.limiet > 0) uitleg.push(Math.max(0, a.limiet - a.gebruikt) + ' van de ' + a.limiet + ' van je abonnement deze maand');
   if (a.tegoed > 0 || a.limiet === 0) uitleg.push((a.tegoed || 0) + ' tegoed dat niet verloopt');
   h += '<div class="help" style="margin:0">' + esc(uitleg.join(' en ')) + '.' +
-    (a.periode_einde && a.plan !== 'gratis' ? ' Je abonnement loopt tot ' + new Date(a.periode_einde).toLocaleDateString('nl-NL') + ' en wordt automatisch verlengd.' : '') +
+    (a.periode_einde && a.plan !== 'gratis' ? (a.abonnement_stopt ? ' Je abonnement is opgezegd en loopt tot ' + new Date(a.periode_einde).toLocaleDateString('nl-NL') + '. Daarna stopt het en betaal je niets meer.' : ' Je abonnement loopt tot ' + new Date(a.periode_einde).toLocaleDateString('nl-NL') + ' en wordt automatisch verlengd.') : '') +
     (vol && !a.kan_betalen ? ' Een ander bod doorrekenen kan wel gewoon.' : '') + '</div>';
   if (a.abonnement_status === 'past_due') h += '<div class="note">' + ic('alert') + '<span>De laatste betaling is niet gelukt. Werk je betaalgegevens bij via Abonnement beheren.</span></div>';
   if (vol && a.kan_betalen) h += '<div class="note">' + ic('alert') + '<span>Je analyses zijn op. Kies hieronder een bundel of abonnement om door te gaan.</span></div>';

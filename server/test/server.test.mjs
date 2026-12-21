@@ -223,6 +223,13 @@ check('Portaal-link voor abonnement beheren', r.status === 200 && r.data.url.sta
 r = await webhook({ type: 'customer.subscription.updated', data: { object: { id: 'sub_1', customer: 'cus_1', status: 'active', items: { data: [{ price: { id: 'price_pro' } }] }, current_period_end: 1810000000 } } });
 r = await api('GET', '/api/account', null, token);
 check('Wijziging naar Handelaar verwerkt', r.data.plan === 'handelaar' && r.data.limiet === 500);
+check('Nog niet opgezegd: abonnement_stopt is false', r.data.abonnement_stopt === false);
+r = await webhook({ type: 'customer.subscription.updated', data: { object: { id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at_period_end: true, items: { data: [{ price: { id: 'price_pro' } }] }, current_period_end: 1810000000 } } });
+r = await api('GET', '/api/account', null, token);
+check('Opgezegd tot einde periode: plan blijft, abonnement_stopt true', r.data.plan === 'handelaar' && r.data.abonnement_stopt === true && r.data.periode_einde === 1810000000000, r.data);
+r = await webhook({ type: 'customer.subscription.updated', data: { object: { id: 'sub_1', customer: 'cus_1', status: 'active', cancel_at_period_end: false, items: { data: [{ price: { id: 'price_pro' } }] }, current_period_end: 1810000000 } } });
+r = await api('GET', '/api/account', null, token);
+check('Opzegging ingetrokken: abonnement_stopt weer false', r.data.abonnement_stopt === false);
 r = await webhook({ type: 'customer.subscription.deleted', data: { object: { id: 'sub_1', customer: 'cus_1', status: 'canceled', items: { data: [{ price: { id: 'price_pro' } }] } } } });
 r = await api('GET', '/api/account', null, token);
 check('Opzegging → terug naar Gratis', r.data.plan === 'gratis' && r.data.abonnement_status === 'canceled');
@@ -288,6 +295,47 @@ r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/5
 check('Limiet zonder betalen: geen verwijzing naar abonnement', r.status === 402 && /gratis analyse/.test(r.data.fout) && !/abonnement/.test(r.data.fout), r.data.fout);
 r = await api('POST', '/api/afrekenen', { plan: 'basis' }, tk);
 check('Afrekenen zonder Stripe → 501', r.status === 501);
+
+// Toegang aanvragen en persoonlijke codes
+const ruw = async (methode, pad, body, kop = {}) => { const r = await verwerk(new Request('https://server.test' + pad, { method: methode, headers: Object.assign({ 'Origin': 'https://app.test' }, kop), body }), env); return { status: r.status, tekst: await r.text(), type: r.headers.get('Content-Type') }; };
+const resendNa = n => aanroepen.filter(a => a.url.includes('resend')).slice(n).map(a => JSON.parse(a.opt.body));
+r = await api('GET', '/api/gezondheid');
+check('Zonder EIGENAAR_EMAIL kan toegang aanvragen niet', r.data.toegang_aanvragen === false);
+r = await api('POST', '/api/toegang-aanvragen', { email: 'nieuw@test.nl' });
+check('Aanvraag zonder eigenaar-mail → 503', r.status === 503);
+env.EIGENAAR_EMAIL = 'baas@test.nl';
+r = await api('GET', '/api/gezondheid');
+check('Met EIGENAAR_EMAIL kan toegang aanvragen wel', r.data.toegang_aanvragen === true);
+let n0 = aanroepen.filter(a => a.url.includes('resend')).length;
+r = await api('POST', '/api/toegang-aanvragen', { email: 'geen-adres' });
+check('Aanvraag met ongeldig adres → 400', r.status === 400);
+r = await api('POST', '/api/toegang-aanvragen', { email: 'nieuw@test.nl' });
+let m = resendNa(n0);
+check('Aanvraag → 200 en één mail aan de eigenaar met knoplink', r.status === 200 && m.length === 1 && m[0].to[0] === 'baas@test.nl' && /nieuw@test\.nl/.test(m[0].subject) && /\/api\/toegang-keuren\?e=/.test(m[0].text), m);
+const keurLink = (m[0].text.match(/https:\/\/server\.test(\/api\/toegang-keuren\?[^\s]+)/) || [])[1];
+r = await api('POST', '/api/toegang-aanvragen', { email: 'nieuw@test.nl' });
+check('Dezelfde aanvraag opnieuw → 200, geen tweede mail', r.status === 200 && resendNa(n0).length === 1);
+r = await api('POST', '/api/toegang-aanvragen', { email: 'met@code.nl' });
+check('Aanvraag van bestaand account → 200 zonder mail (niemand kan uitvinden wie een account heeft)', r.status === 200 && resendNa(n0).length === 1);
+let g = await ruw('GET', keurLink);
+check('Link openen toont alleen een knop en verandert niets', g.status === 200 && /text\/html/.test(g.type) && /Uitnodiging sturen/.test(g.tekst) && env.DB._db.prepare('SELECT COUNT(*) AS n FROM uitnodigingen').get().n === 0 && resendNa(n0).length === 1);
+g = await ruw('GET', keurLink.replace(/t=[0-9a-f]+/, 't=fout'));
+check('Link met verkeerde sleutel → 404', g.status === 404);
+const [, kE, kT] = keurLink.match(/e=([^&]+)&t=(\w+)/);
+g = await ruw('POST', '/api/toegang-keuren', 'e=' + kE + '&t=' + kT, { 'Content-Type': 'application/x-www-form-urlencoded' });
+m = resendNa(n0);
+const persCode = ((m[1] || {}).text || '').match(/uitnodiging=([0-9A-F]{8})/);
+check('Goedkeuren → mail aan aanvrager met persoonlijke code', g.status === 200 && m.length === 2 && m[1].to[0] === 'nieuw@test.nl' && !!persCode, g.tekst);
+g = await ruw('POST', '/api/toegang-keuren', 'e=' + kE + '&t=' + kT, { 'Content-Type': 'application/x-www-form-urlencoded' });
+check('Nog een keer goedkeuren geeft geen tweede code', g.status === 404 && resendNa(n0).length === 2);
+r = await api('POST', '/api/registreer', { email: 'ander@test.nl', wachtwoord: 'geheim123', code: persCode[1] });
+check('Persoonlijke code werkt niet voor een ander e-mailadres → 403', r.status === 403);
+r = await api('POST', '/api/registreer', { email: 'nieuw@test.nl', wachtwoord: 'geheim123', code: persCode[1].toLowerCase() });
+check('Persoonlijke code met het juiste adres → 201', r.status === 201);
+check('Persoonlijke code is daarna gebruikt', env.DB._db.prepare('SELECT COUNT(*) AS n FROM uitnodigingen WHERE gebruikt IS NOT NULL').get().n === 1);
+r = await api('POST', '/api/registreer', { email: 'nieuw+2@test.nl', wachtwoord: 'geheim123', code: persCode[1] });
+check('Dezelfde code nog eens gebruiken → 403', r.status === 403);
+delete env.EIGENAAR_EMAIL;
 
 // ── 10. Limieten tegen misbruik ──
 env.STRIPE_SECRET_KEY = 'sk_test_1'; delete env.UITNODIGINGSCODE; env.WELKOM_TEGOED = '2';

@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS gebruikers (
   stripe_abonnement TEXT,
   abonnement_status TEXT,
   periode_einde INTEGER,
+  abonnement_stopt INTEGER NOT NULL DEFAULT 0,
   aangemaakt INTEGER NOT NULL,
   -- Genormaliseerd adres (zonder +toevoeging, zonder punten bij Gmail) tegen dubbele accounts
   email_kanon TEXT,
