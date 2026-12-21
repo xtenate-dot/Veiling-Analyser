@@ -26,6 +26,9 @@ if (process.env.UITNODIGINGSCODE) env.UITNODIGINGSCODE = process.env.UITNODIGING
 // MET_EMAIL=1: e-mailcontrole aan; de laatst verstuurde code is op te vragen via /__test/laatste-code
 let laatsteCode = null;
 if (process.env.MET_EMAIL) { env.RESEND_API_KEY = 're_test'; env.EMAIL_VAN = 'Test <noreply@test.nl>'; }
+// EIGENAAR_EMAIL=...: toegang aanvragen aan; de laatste en eerdere mails zijn op te vragen via /__test/mails
+if (process.env.EIGENAAR_EMAIL) env.EIGENAAR_EMAIL = process.env.EIGENAAR_EMAIL;
+const mails = [];
 const echteFetch = globalThis.fetch;
 globalThis.fetch = async (url, opt = {}) => {
   url = String(url);
@@ -37,7 +40,7 @@ globalThis.fetch = async (url, opt = {}) => {
     const bronnen = b.system.startsWith('Je leest veilingkavels') ? [] : [1, 2, 3].map(i => ({ type: 'web_search_result', url: 'https://www.marktplaats.nl/v/x/m' + i + '-bosch', title: 'Bosch ' + i, encrypted_content: 'x' }));
     return new Response(JSON.stringify({ content: (bronnen.length ? [{ type: 'server_tool_use', id: 's1', name: 'web_search', input: { query: 'bosch' } }, { type: 'web_search_tool_result', tool_use_id: 's1', content: bronnen }] : []).concat([{ type: 'text', text: JSON.stringify(tekst) }]), stop_reason: 'end_turn', usage: { input_tokens: 9000, output_tokens: 500 } }), { status: 200 });
   }
-  if (url.startsWith('https://api.resend.com/')) { laatsteCode = (JSON.parse(opt.body).subject.match(/^(\d{6})/) || [])[1] || null; return new Response('{"id":"e"}', { status: 200 }); }
+  if (url.startsWith('https://api.resend.com/')) { mails.push(JSON.parse(opt.body)); laatsteCode = (JSON.parse(opt.body).subject.match(/^(\d{6})/) || [])[1] || null; return new Response('{"id":"e"}', { status: 200 }); }
   if (url.startsWith('https://www.testveiling.nl/')) return new Response('<html><title>Kavel 88</title><body>' + '<p>Bosch boormachine GSB 18V, gebruikt, met accu. </p>'.repeat(20) + '</body></html>', { status: 200, headers: { 'content-type': 'text/html' } });
   return echteFetch(url, opt);
 };
@@ -46,6 +49,7 @@ http.createServer(async (req, res) => {
   const delen = [];
   for await (const d of req) delen.push(d);
   const body = Buffer.concat(delen);
+  if (req.url === '/__test/mails') { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(mails)); return; }
   if (req.url === '/__test/laatste-code') { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify({ code: laatsteCode })); return; }
   const r = await verwerk(new Request('http://localhost:' + poort + req.url, { method: req.method, headers: req.headers, body: body.length ? body : undefined }), env);
   res.writeHead(r.status, Object.fromEntries(r.headers));

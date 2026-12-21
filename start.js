@@ -25,7 +25,8 @@ var bh = document.getElementById('bladwijzer'); if (bh) bh.innerHTML = bladwijze
   var p = new URLSearchParams(location.search);
   var gedeeld = linkUitParameters();
   var gekozen = p.get('kies');
-  if (p.get('betaald') || p.get('herstel') || gedeeld || gekozen) history.replaceState(null, '', location.pathname);
+  var uitnodiging = p.get('uitnodiging'), uitnodigingMail = p.get('email');
+  if (p.get('betaald') || p.get('herstel') || gedeeld || gekozen || uitnodiging) history.replaceState(null, '', location.pathname);
   if (gekozen) bewaarKeuze(gekozen);
   if (serverModus()) {
     await laadServerInfo();
@@ -40,6 +41,7 @@ var bh = document.getElementById('bladwijzer'); if (bh) bh.innerHTML = bladwijze
     if (p.get('betaald') === 'bundel') { toast('Bedankt! Je bundel wordt bijgeschreven.'); setTimeout(laadAccount, 2500); }
     if (p.get('betaald') === '0') toast('Betaling geannuleerd. Er is niets afgeschreven.');
     if (p.get('herstel')) vraagNieuwWachtwoord(p.get('herstel'));
+    if (uitnodiging && !account) vraagInloggenMetUitnodiging(String(uitnodiging).slice(0, 40), String(uitnodigingMail || '').slice(0, 200));
   }
   openKavelUitHash();
   if (gedeeld) {

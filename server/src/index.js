@@ -228,7 +228,7 @@ async function accountInfo(env, g) {
   return {
     id: g.id, email: g.email, plan: plan, plan_naam: p[plan].naam,
     gebruikt: gebruikt, limiet: p[plan].limiet, tegoed: saldo, beschikbaar: beschikbaarVan(p[plan].limiet, gebruikt, saldo),
-    abonnement_status: g.abonnement_status || null, periode_einde: g.periode_einde || null,
+    abonnement_status: g.abonnement_status || null, periode_einde: g.periode_einde || null, abonnement_stopt: !!g.abonnement_stopt,
     kan_betalen: kanBetalen,
     email_geverifieerd: !!g.email_geverifieerd || !emailControle(env),
     plannen: Object.keys(p).map(k => ({ id: k, naam: p[k].naam, limiet: p[k].limiet, te_koop: kanBetalen && !!p[k].prijs })),
@@ -246,17 +246,24 @@ async function registreer(request, env) {
   const ip = ipVan(request);
   if (ip) await limiet(env, 'ip-reg:' + ip, 10, 3600000, 'Er zijn vanaf dit internetadres veel accounts aangemaakt. Probeer het over een uur opnieuw.');
   await controleerTurnstile(env, b.turnstile, ip);
-  // Optioneel: alleen mensen met de uitnodigingscode kunnen een account maken
-  if (env.UITNODIGINGSCODE && !gelijk(String(b.code || '').trim().toLowerCase(), String(env.UITNODIGINGSCODE).trim().toLowerCase())) {
-    throw new Fout(403, 'code', 'Vul de juiste uitnodigingscode in. Die krijg je van de beheerder van de app.');
-  }
   const kanon = emailKanon(email);
+  // Optioneel: alleen mensen met de uitnodigingscode kunnen een account maken.
+  // Dat is de gewone code van de beheerder, of een persoonlijke code die alleen voor dit e-mailadres werkt en één keer te gebruiken is.
+  let persoonlijk = null;
+  if (env.UITNODIGINGSCODE) {
+    const code = String(b.code || '').trim().toLowerCase();
+    if (!gelijk(code, String(env.UITNODIGINGSCODE).trim().toLowerCase())) {
+      persoonlijk = code ? await env.DB.prepare('SELECT code_hash FROM uitnodigingen WHERE code_hash = ? AND email_kanon = ? AND gebruikt IS NULL').bind(await sha256('uitnodiging:' + code), kanon).first() : null;
+      if (!persoonlijk) throw new Fout(403, 'code', 'Vul de juiste uitnodigingscode in. Die krijg je van de beheerder van de app. Een persoonlijke code werkt alleen met het e-mailadres waarvoor je hem kreeg.');
+    }
+  }
   const bestaat = await env.DB.prepare('SELECT id FROM gebruikers WHERE email = ? OR email_kanon = ?').bind(email, kanon).first();
   if (bestaat) throw new Fout(409, 'bestaat', 'Er is al een account met dit e-mailadres. Log in of herstel je wachtwoord.');
   const zout = willekeurig(16);
   const res = await env.DB.prepare('INSERT INTO gebruikers (email, email_kanon, wachtwoord_hash, zout, plan, aangemaakt) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(email, kanon, await hashWachtwoord(ww, zout), zout, 'gratis', Date.now()).run();
   const id = res.meta.last_row_id;
+  if (persoonlijk) await env.DB.prepare('UPDATE uitnodigingen SET gebruikt = ? WHERE code_hash = ?').bind(Date.now(), persoonlijk.code_hash).run();
   // Welkomstbundel, maar niet opnieuw voor wie zijn account verwijdert en direct een nieuw maakt.
   // Diegene houdt ook het verbruik van deze maand, anders is de maandlimiet te omzeilen.
   let eerder = null;
@@ -279,6 +286,93 @@ async function registreer(request, env) {
   let mailFout = null;
   try { await stuurCode(env, g); } catch (e) { mailFout = e.message; }
   return json({ token: await maakSessie(env, id), account: await accountInfo(env, g), mail_fout: mailFout, welkom, welkom_overgeslagen: !eerder && WELKOM(env) > 0 && !welkom }, 201);
+}
+// ── Toegang aanvragen ────────────────────────────────────────────────────────
+// Wie geen uitnodigingscode heeft kan toegang aanvragen. De eigenaar krijgt een e-mail met een knop;
+// na goedkeuren krijgt de aanvrager een persoonlijke code die alleen voor zijn e-mailadres werkt.
+function toegangMogelijk(env) { return !!(env.UITNODIGINGSCODE && env.RESEND_API_KEY && env.EMAIL_VAN && env.EIGENAAR_EMAIL); }
+const htmlEsc = t => String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+async function verstuurMail(env, aan, onderwerp, tekst) {
+  const r = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + env.RESEND_API_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: env.EMAIL_VAN, to: [aan], subject: onderwerp, text: tekst })
+  });
+  if (!r.ok) { console.error('Resend fout', r.status, await r.text()); throw new Fout(502, 'mail', 'De e-mail kon niet worden verstuurd. Probeer het zo opnieuw.'); }
+}
+function htmlPagina(titel, binnen, status) {
+  return new Response('<!doctype html><html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>' + htmlEsc(titel) + '</title></head>' +
+    '<body style="font-family:system-ui,sans-serif;max-width:480px;margin:40px auto;padding:0 16px;line-height:1.5"><h1 style="font-size:22px">' + htmlEsc(titel) + '</h1>' + binnen + '</body></html>',
+    { status: status || 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer' } });
+}
+async function toegangAanvragen(request, env) {
+  if (!toegangMogelijk(env)) throw new Fout(503, 'niet_beschikbaar', 'Toegang aanvragen kan op dit moment niet. Probeer het later opnieuw.');
+  const b = await leesJson(request);
+  const email = String(b.email || '').trim().toLowerCase();
+  if (!geldigEmail(email)) throw new Fout(400, 'email', 'Vul een geldig e-mailadres in.');
+  if (WEGWERP.has(email.split('@')[1])) throw new Fout(400, 'wegwerp', 'Gebruik je gewone e-mailadres; tijdelijke adressen worden niet geaccepteerd.');
+  const ip = ipVan(request);
+  if (ip) await limiet(env, 'ip-toegang:' + ip, 5, 3600000, 'Er zijn vanaf dit internetadres veel aanvragen gedaan. Probeer het over een uur opnieuw.');
+  await controleerTurnstile(env, b.turnstile, ip);
+  // Altijd hetzelfde antwoord, zodat niemand hiermee kan uitzoeken wie al een account heeft
+  const antwoord = () => json({ ok: true });
+  const kanon = emailKanon(email);
+  if (await env.DB.prepare('SELECT id FROM gebruikers WHERE email = ? OR email_kanon = ?').bind(email, kanon).first()) return antwoord();
+  const nu = Date.now();
+  const oud = await env.DB.prepare('SELECT tijd FROM toegang_aanvragen WHERE email_kanon = ?').bind(kanon).first();
+  if (oud && nu - oud.tijd < 864e5) return antwoord();
+  await limiet(env, 'toegang-totaal', 30, 864e5, 'Er zijn vandaag veel aanvragen binnengekomen. Probeer het morgen opnieuw.');
+  const token = willekeurig(24);
+  await env.DB.prepare('INSERT OR REPLACE INTO toegang_aanvragen (email_kanon, email, tijd, token_hash, status) VALUES (?, ?, ?, ?, ?)').bind(kanon, email, nu, await sha256('toegang:' + token), 'open').run();
+  const link = new URL(request.url).origin + '/api/toegang-keuren?e=' + encodeURIComponent(kanon) + '&t=' + token;
+  try {
+    await verstuurMail(env, env.EIGENAAR_EMAIL, 'Veiling Analyser: ' + email + ' vraagt toegang',
+      email + ' wil de app uitproberen en heeft toegang aangevraagd.\n\nWil je die persoon uitnodigen? Open dan deze link en kies "Uitnodiging sturen". Die persoon krijgt een eigen code die alleen met dit e-mailadres werkt:\n' + link +
+      '\n\nWil je niet? Dan hoef je niets te doen. De link werkt 14 dagen.');
+  } catch (e) {
+    await env.DB.prepare('DELETE FROM toegang_aanvragen WHERE email_kanon = ?').bind(kanon).run();
+    throw e;
+  }
+  return antwoord();
+}
+async function geldigeAanvraag(env, kanon, token) {
+  if (!kanon || !token) return null;
+  const a = await env.DB.prepare('SELECT * FROM toegang_aanvragen WHERE email_kanon = ?').bind(kanon).first();
+  if (!a || a.status !== 'open' || Date.now() - a.tijd > 14 * 864e5) return null;
+  return gelijk(a.token_hash, await sha256('toegang:' + token)) ? a : null;
+}
+// GET toont alleen een knop (e-mailprogramma's openen links vooraf; daar mag niets door gebeuren), POST stuurt de uitnodiging
+async function toegangKeuren(request, env) {
+  const url = new URL(request.url);
+  let kanon, token;
+  if (request.method === 'POST') {
+    const f = await request.formData().catch(() => null);
+    kanon = f && String(f.get('e') || ''); token = f && String(f.get('t') || '');
+  } else { kanon = url.searchParams.get('e'); token = url.searchParams.get('t'); }
+  const a = await geldigeAanvraag(env, kanon, token);
+  if (!a) return htmlPagina('Link werkt niet meer', '<p>Deze aanvraag is al afgehandeld of verlopen.</p>', 404);
+  if (request.method !== 'POST') {
+    return htmlPagina('Toegang voor ' + a.email, '<p>Deze persoon heeft toegang gevraagd tot Veiling Analyser.</p><form method="POST"><input type="hidden" name="e" value="' + htmlEsc(kanon) + '"><input type="hidden" name="t" value="' + htmlEsc(token) + '">' +
+      '<button style="font-size:16px;padding:12px 20px;border:0;border-radius:8px;background:#1a56db;color:#fff;cursor:pointer">Uitnodiging sturen</button></form><p style="color:#666">Je kunt ook niets doen; dan krijgt die persoon geen toegang.</p>');
+  }
+  const code = willekeurig(4).toUpperCase();
+  const hash = await sha256('uitnodiging:' + code.toLowerCase());
+  // Eerst afhandelen zodat dubbel klikken maar één code geeft
+  const claim = await env.DB.prepare("UPDATE toegang_aanvragen SET status = 'goedgekeurd' WHERE email_kanon = ? AND status = 'open'").bind(kanon).run();
+  if (!claim.meta || !claim.meta.changes) return htmlPagina('Al verstuurd', '<p>Deze uitnodiging is al verstuurd.</p>');
+  try {
+    await env.DB.prepare('INSERT INTO uitnodigingen (code_hash, email_kanon, gemaakt) VALUES (?, ?, ?)').bind(hash, kanon, Date.now()).run();
+    const basis = String(env.APP_URL || '').replace(/[?#].*$/, '') || (url.origin + '/app');
+    await verstuurMail(env, a.email, 'Je uitnodiging voor Veiling Analyser',
+      'Je mag Veiling Analyser uitproberen. Klik op deze link om een account te maken (je e-mailadres en code worden vanzelf ingevuld):\n' + basis + '?uitnodiging=' + code + '&email=' + encodeURIComponent(a.email) +
+      '\n\nJe persoonlijke code is ' + code + '. Hij werkt alleen met dit e-mailadres en één keer.\n\nHeb je dit niet aangevraagd? Dan kun je deze e-mail negeren.');
+  } catch (e) {
+    await env.DB.prepare('DELETE FROM uitnodigingen WHERE code_hash = ?').bind(hash).run().catch(() => {});
+    await env.DB.prepare("UPDATE toegang_aanvragen SET status = 'open' WHERE email_kanon = ?").bind(kanon).run().catch(() => {});
+    console.error('uitnodiging mislukt', e);
+    return htmlPagina('Versturen mislukt', '<p>De e-mail kon niet worden verstuurd. Laad deze pagina opnieuw en probeer het nog eens.</p>', 502);
+  }
+  return htmlPagina('Uitnodiging verstuurd', '<p>' + htmlEsc(a.email) + ' heeft een e-mail met een persoonlijke code gekregen.</p>');
 }
 async function inloggen(request, env) {
   const b = await leesJson(request);
@@ -438,12 +532,17 @@ export function zorgVoorSchema(env) {
       env.DB.prepare('CREATE TABLE IF NOT EXISTS welkom_ip (ip_hash TEXT NOT NULL, tijd INTEGER NOT NULL)'),
       env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_welkom_ip ON welkom_ip(ip_hash, tijd)')
     ]);
+    await env.DB.batch([
+      env.DB.prepare('CREATE TABLE IF NOT EXISTS toegang_aanvragen (email_kanon TEXT PRIMARY KEY, email TEXT NOT NULL, tijd INTEGER NOT NULL, token_hash TEXT NOT NULL, status TEXT NOT NULL)'),
+      env.DB.prepare('CREATE TABLE IF NOT EXISTS uitnodigingen (code_hash TEXT PRIMARY KEY, email_kanon TEXT NOT NULL, gemaakt INTEGER NOT NULL, gebruikt INTEGER)')
+    ]);
     const kolomErbij = async sql => {
       try { await env.DB.prepare(sql).run(); return true; }
       catch (e) { if (/duplicate column/i.test(String(e && e.message))) return false; throw e; }
     };
     await kolomErbij('ALTER TABLE aankopen ADD COLUMN betaling TEXT');
     await kolomErbij('ALTER TABLE aankopen ADD COLUMN teruggeboekt INTEGER NOT NULL DEFAULT 0');
+    await kolomErbij('ALTER TABLE gebruikers ADD COLUMN abonnement_stopt INTEGER NOT NULL DEFAULT 0');
     await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_aankopen_betaling ON aankopen(betaling)').run();
     const nieuweKolom = await kolomErbij('ALTER TABLE kavel_items ADD COLUMN sluit INTEGER');
     await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_kavel_sluit ON kavel_items(sluit)').run();
@@ -600,6 +699,8 @@ export async function opruimen(env, nu = Date.now()) {
     ['welkom-ip', 'DELETE FROM welkom_ip WHERE tijd < ?', [nu - 31 * 864e5]],
     ['herstel', 'DELETE FROM herstel WHERE verloopt < ?', [nu]],
     ['verificatie', 'DELETE FROM verificatie WHERE verloopt < ?', [nu - dag]],
+    ['toegang-aanvragen', 'DELETE FROM toegang_aanvragen WHERE tijd < ?', [nu - 60 * dag]],
+    ['uitnodigingen', 'DELETE FROM uitnodigingen WHERE gemaakt < ?', [nu - 60 * dag]],
     ['pogingen', 'DELETE FROM pogingen WHERE tijd < ?', [nu - dag]],
     ['prijscache', 'DELETE FROM prijscache WHERE tijd < ?', [nu - CACHE_DAGEN * dag]],
     ['links', 'UPDATE verbruik SET url = NULL WHERE url IS NOT NULL AND tijd < ?', [nu - 90 * dag]],
@@ -1097,10 +1198,12 @@ async function verwerkAbonnement(env, sub, gebruikerId, nieuw) {
   // Bij een mislukte betaling (past_due) vervalt het plan tot er is betaald; komt de betaling alsnog binnen, dan zet Stripe de status terug op active
   const actief = sub.status === 'active' || sub.status === 'trialing';
   const plan = actief ? (planVanPrijs(env, prijsId) || 'gratis') : 'gratis';
+  // Opgezegd, maar nog betaald tot het einde van de periode: de klant moet dat in de app kunnen zien
+  const stopt = (sub.cancel_at_period_end || sub.cancel_at) && actief ? 1 : 0;
   const q = nieuw && gebruikerId
-    ? env.DB.prepare('UPDATE gebruikers SET plan = ?, stripe_klant = ?, stripe_abonnement = ?, abonnement_status = ?, periode_einde = ? WHERE id = ?').bind(plan, sub.customer, sub.id, sub.status, einde, gebruikerId)
-    : env.DB.prepare('UPDATE gebruikers SET plan = ?, stripe_abonnement = ?, abonnement_status = ?, periode_einde = ? WHERE (id = ? OR stripe_klant = ?) AND (stripe_abonnement IS NULL OR stripe_abonnement = ?)')
-        .bind(plan, sub.id, sub.status, einde, gebruikerId || 0, sub.customer || '', sub.id);
+    ? env.DB.prepare('UPDATE gebruikers SET plan = ?, stripe_klant = ?, stripe_abonnement = ?, abonnement_status = ?, periode_einde = ?, abonnement_stopt = ? WHERE id = ?').bind(plan, sub.customer, sub.id, sub.status, einde, stopt, gebruikerId)
+    : env.DB.prepare('UPDATE gebruikers SET plan = ?, stripe_abonnement = ?, abonnement_status = ?, periode_einde = ?, abonnement_stopt = ? WHERE (id = ? OR stripe_klant = ?) AND (stripe_abonnement IS NULL OR stripe_abonnement = ?)')
+        .bind(plan, sub.id, sub.status, einde, stopt, gebruikerId || 0, sub.customer || '', sub.id);
   await q.run();
 }
 async function stripeWebhook(request, env) {
@@ -1153,9 +1256,12 @@ async function stripeWebhook(request, env) {
 // ── Router ───────────────────────────────────────────────────────────────────
 const ROUTES = {
   // Openbare informatie voor de app: is betalen ingesteld, is een uitnodigingscode nodig
-  'GET /api/gezondheid': async (req, env) => json({ ok: true, betalen: !!env.STRIPE_SECRET_KEY, betalen_compleet: stripeOntbreekt(env).length === 0, uitnodiging: !!env.UITNODIGINGSCODE, welkom: WELKOM(env), limiet_gratis: plannen(env).gratis.limiet,
+  'GET /api/gezondheid': async (req, env) => json({ ok: true, betalen: !!env.STRIPE_SECRET_KEY, betalen_compleet: stripeOntbreekt(env).length === 0, uitnodiging: !!env.UITNODIGINGSCODE, toegang_aanvragen: toegangMogelijk(env), welkom: WELKOM(env), limiet_gratis: plannen(env).gratis.limiet,
     emailcontrole: emailControle(env), turnstile_sitekey: env.TURNSTILE_SECRET && env.TURNSTILE_SITEKEY ? env.TURNSTILE_SITEKEY : null }),
   'POST /api/registreer': registreer,
+  'POST /api/toegang-aanvragen': toegangAanvragen,
+  'GET /api/toegang-keuren': toegangKeuren,
+  'POST /api/toegang-keuren': toegangKeuren,
   'POST /api/inloggen': inloggen,
   'POST /api/uitloggen': uitloggen,
   'POST /api/wachtwoord-vergeten': wachtwoordVergeten,
