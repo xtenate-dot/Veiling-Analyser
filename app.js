@@ -235,6 +235,7 @@ function resetFormulier() {
   document.getElementById('huidig-bod').value = '';
   document.getElementById('extra-txt').value = '';
   document.getElementById('aantal-stuks').value = '';
+  document.getElementById('verkoopkosten-in').value = '';
   document.getElementById('previews').innerHTML = '';
   document.getElementById('analyse-err').style.display = 'none';
   imgs = []; huidigeThumb = null;
@@ -258,11 +259,19 @@ function maakThumb(dataUrl, cb) {
   img.onerror = function() { cb(null); };
   img.src = dataUrl;
 }
+var fotosInLaden = 0;
 function leesFiles(files) {
-  Array.from(files).forEach(function(f) {
-    if (!f.type.startsWith('image/')) return;
+  var alle = Array.from(files).filter(function(f) { return f.type.startsWith('image/'); });
+  if (Array.from(files).length && !alle.length) { toast('Dit is geen foto. Kies een afbeelding (JPEG of PNG).', null, true); return; }
+  // Hooguit 4 foto's: meer gaan nooit mee, dus dat zeggen we meteen in plaats van ze stilletjes te negeren
+  var ruimte = Math.max(0, K.MAX_FOTOS - imgs.length - fotosInLaden);
+  if (alle.length > ruimte) toast('Je kunt hooguit ' + K.MAX_FOTOS + ' foto\'s per analyse toevoegen.' + (ruimte ? ' De eerste ' + ruimte + ' zijn toegevoegd.' : ''), null, true);
+  alle.slice(0, ruimte).forEach(function(f) {
+    fotosInLaden++;
     var r = new FileReader();
+    r.onerror = function() { fotosInLaden--; toast('Een foto kon niet worden gelezen. Probeer het opnieuw.', null, true); };
     r.onload = function(e) {
+      fotosInLaden--;
       var id = Date.now() + Math.random();
       var eerste = imgs.length === 0;
       imgs.push({ id: id, base64: e.target.result.split(',')[1], mediaType: f.type });
@@ -1115,6 +1124,7 @@ function bouwKavel(res, inv) {
     tarief_pagina_velden: vanPagina, tarief_citaat: vanPagina.length && pk ? pk.bron : '',
     kavelnummer: (pagina && pagina.kavelnummer) || (url ? ((url.match(/\/(\d+)\/?(?:[?#]|$)/) || [])[1]) : null) || null,
     huidig_bod: bod, bod_van_pagina: bodVanPagina, aantal_handmatig: inv.aantal || null,
+    verkoopkosten: typeof inv.verkoopkosten === 'number' ? inv.verkoopkosten : undefined,
     mp_gemiddeld: mp.gemiddeld, mp_laag: mp.laag, mp_hoog: mp.hoog,
     ebay_gemiddeld: prijzen.ebay ? prijzen.ebay.gemiddeld : null,
     nieuwprijs: prijzen.nieuwprijs, prijzen: prijzen, live: prijzen.live,
@@ -1187,11 +1197,18 @@ async function analyseer() {
     aantal = /^\d{1,6}$/.test(aantalStr) ? parseInt(aantalStr, 10) : NaN;
     if (!isFinite(aantal) || aantal < 1 || aantal > 100000) { toonMsg('analyse-err', 'Vul bij aantal stuks een geheel getal in, bijvoorbeeld 30. Laat het leeg als het kavel uit één artikel bestaat.'); return; }
   }
+  // Eigen verkoop- en verzendkosten voor dit kavel: leeg = standaardinstelling, 0 = bewust geen kosten
+  var vkStr = document.getElementById('verkoopkosten-in').value.trim();
+  var vkEigen = null;
+  if (vkStr) {
+    vkEigen = leesEuro(vkStr);
+    if (!geldigVast(vkEigen)) { toonMsg('analyse-err', 'Vul bij verkoop- en verzendkosten een bedrag tussen 0 en 5.000 euro in, bijvoorbeeld 12. Laat het leeg om je standaardinstelling te gebruiken.'); return; }
+  }
   var veilingInfo = formTarief(url);
   if (veilingInfo.fout) { toonMsg('analyse-err', veilingInfo.fout); return; }
   if (serverModus() && !account) { vraagInloggen(); return; }
   if (!serverModus() && !getApiKey()) { toonMsg('analyse-err', 'Voer eerst je API-sleutel in (bovenaan de pagina).'); return; }
-  var inv = { url: url, bod: bod, bodType: bodType, aantal: aantal, tarief: veilingInfo, leesKosten: document.getElementById('vk-lees').checked };
+  var inv = { url: url, bod: bod, bodType: bodType, aantal: aantal, verkoopkosten: vkEigen, tarief: veilingInfo, leesKosten: document.getElementById('vk-lees').checked };
   var thumb = huidigeThumb;
 
   document.getElementById('analyse-err').style.display = 'none';
@@ -1200,6 +1217,12 @@ async function analyseer() {
   setStap(1);
   try {
     var fotos = imgs.length ? await fotosVoorAnalyse() : [];
+    // Foto's die de browser niet kan openen (bijvoorbeeld HEIC in Chrome) gaan niet mee: dat moet de gebruiker weten
+    if (fotos.length < Math.min(imgs.length, K.MAX_FOTOS)) {
+      var weg = Math.min(imgs.length, K.MAX_FOTOS) - fotos.length;
+      if (!fotos.length && !url && !extra) { var fe = new Error('Geen van de foto\'s kon worden gelezen. Gebruik JPEG of PNG, of vul de productnaam in.'); fe.serverFout = true; throw fe; }
+      toast(weg + (weg === 1 ? ' foto kon' : ' foto\'s konden') + ' niet worden gelezen en ' + (weg === 1 ? 'is' : 'zijn') + ' niet meegestuurd (bijvoorbeeld HEIC). Gebruik JPEG of PNG.', null, true);
+    }
     var res = await voerAnalyseUit({ url: url, extra: extra, fotos: fotos.length ? fotos : undefined, hergebruik: document.getElementById('prijs-hergebruik').checked });
     var k = bouwKavel(res, inv);
     if (thumb) k.thumb = thumb;
@@ -2029,6 +2052,7 @@ function heranalyseer(idx) {
   document.getElementById('kavel-url').value = k.url || '';
   if (k.huidig_bod) document.getElementById('huidig-bod').value = String(k.huidig_bod);
   if (k.aantal_handmatig) document.getElementById('aantal-stuks').value = String(k.aantal_handmatig);
+  if (typeof k.verkoopkosten === 'number') document.getElementById('verkoopkosten-in').value = bedragTxt(k.verkoopkosten);
   var type = k.eigen_bod ? 'eigen' : 'ander';
   setBodType(type, document.getElementById('bod-' + type));
   zetTariefFormulier(k);

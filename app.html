@@ -197,6 +197,12 @@
             <div class="help">Staat het aantal niet op de kavelpagina, bijvoorbeeld bij een doos boosterpakjes of een partij kleding? Vul het hier in. De app rekent dan met het aantal keer de prijs per stuk. Laat leeg als het kavel uit één artikel bestaat.</div>
           </div>
 
+          <div class="field">
+            <label for="verkoopkosten-in">Verkoop- en verzendkosten <span class="opt">(optioneel)</span></label>
+            <div class="money" style="max-width:180px"><span>&euro;</span><input class="input" type="text" id="verkoopkosten-in" inputmode="decimal" autocomplete="off" placeholder="Bijv. 12" aria-label="Verkoop- en verzendkosten in euro"></div>
+            <div class="help">Wat verwacht je kwijt te zijn bij het doorverkopen, zoals verzending, platformkosten of een reparatie? Dit bedrag gaat van de verwachte verkoopprijs af, dus je maximale bod wordt lager. Laat leeg om je standaardinstelling te gebruiken (menu &rarr; Veilinghuizen en berekening). Vul 0 in als je geen kosten verwacht.</div>
+          </div>
+
           <label class="ctl-check" style="margin:0 0 14px"><input type="checkbox" id="prijs-hergebruik" checked> Prijzen hergebruiken als dit product de afgelopen 3 dagen al is opgezocht <span class="opt">(bespaart kosten)</span></label>
           <button class="btn btn-primary btn-lg btn-block" id="analyse-btn" onclick="analyseer()"><span id="analyse-btn-txt">Analyseer kavel</span></button>
           <button type="button" class="btn btn-secondary btn-block" id="batch-btn" onclick="openBatch()" style="margin-top:10px">Meerdere links plakken</button>

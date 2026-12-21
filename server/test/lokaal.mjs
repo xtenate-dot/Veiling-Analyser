@@ -29,13 +29,17 @@ if (process.env.MET_EMAIL) { env.RESEND_API_KEY = 're_test'; env.EMAIL_VAN = 'Te
 // EIGENAAR_EMAIL=...: toegang aanvragen aan; de laatste en eerdere mails zijn op te vragen via /__test/mails
 if (process.env.EIGENAAR_EMAIL) env.EIGENAAR_EMAIL = process.env.EIGENAAR_EMAIL;
 const mails = [];
+let fotoInfo = {};
 const echteFetch = globalThis.fetch;
 globalThis.fetch = async (url, opt = {}) => {
   url = String(url);
   if (url.startsWith('https://api.anthropic.com/')) {
     const b = JSON.parse(opt.body);
+    // Foto's: hoeveel afbeeldingen zijn er echt aan de AI doorgegeven? (op te vragen via /__test/foto-info)
+    const beelden = JSON.stringify(b.messages || []).match(/"type":"image"/g);
+    if (b.system.startsWith('Je leest veilingkavels')) fotoInfo = { beelden: beelden ? beelden.length : 0, aanvragen: (fotoInfo.aanvragen || 0) + 1 };
     const tekst = b.system.startsWith('Je leest veilingkavels')
-      ? { gevonden: true, titel: 'Bosch boormachine GSB 18V', veilinghuis: 'Testveiling', kavelnummer: '88', product: { merk: 'Bosch', model: 'GSB 18V-21', zoekterm: 'Bosch GSB 18V' }, staat: 'gebruikt', huidig_bod: 40, aantal_biedingen: 3, sluit: 'vr 31 okt 19:00', sluit_iso: '2099-10-31T19:00:00+01:00', kosten: { opgeld_pct: 17, vaste_kosten: null, btw_pct: 21, btw_regeling: 'volledig', bron: '17% opgeld' } }
+      ? { gevonden: true, titel: 'Bosch boormachine GSB 18V', veilinghuis: 'Testveiling', kavelnummer: '88', product: { merk: 'Bosch', model: 'GSB 18V-21', zoekterm: 'Bosch GSB 18V' }, staat: 'gebruikt', huidig_bod: 40, aantal_biedingen: 3, sluit: 'vr 31 okt 19:00', sluit_iso: '2099-10-31T19:00:00+01:00', kosten: { opgeld_pct: 17, vaste_kosten: null, btw_pct: 21, btw_regeling: 'volledig', bron: '17% opgeld' }, foto: fotoInfo.beelden ? { herkend: 'Bosch boormachine op de foto', gebreken: ['kras op de behuizing'] } : undefined }
       : { productnaam: 'Bosch GSB 18V-21', nieuwprijs: 129, tweedehands: [{ platform: 'Marktplaats', titel: 'Bosch GSB 18V-21 accuboor', prijs: 85, soort: 'vraagprijs', url: 'https://www.marktplaats.nl/v/x/m1-bosch' }, { platform: 'Marktplaats', titel: 'Bosch GSB 18V-21 klopboor', prijs: 80, soort: 'vraagprijs', url: 'https://www.marktplaats.nl/v/x/m2-bosch' }, { platform: 'Marktplaats', titel: 'Bosch GSB 18V-21 los', prijs: 75, soort: 'vraagprijs', url: 'https://www.marktplaats.nl/v/x/m3-bosch' }], marktplaats: { laag: 65, gemiddeld: 80, hoog: 95, vertrouwen: 'middel' }, toelichting: 'test' };
     const bronnen = b.system.startsWith('Je leest veilingkavels') ? [] : [1, 2, 3].map(i => ({ type: 'web_search_result', url: 'https://www.marktplaats.nl/v/x/m' + i + '-bosch', title: 'Bosch ' + i, encrypted_content: 'x' }));
     return new Response(JSON.stringify({ content: (bronnen.length ? [{ type: 'server_tool_use', id: 's1', name: 'web_search', input: { query: 'bosch' } }, { type: 'web_search_tool_result', tool_use_id: 's1', content: bronnen }] : []).concat([{ type: 'text', text: JSON.stringify(tekst) }]), stop_reason: 'end_turn', usage: { input_tokens: 9000, output_tokens: 500 } }), { status: 200 });
@@ -49,6 +53,7 @@ http.createServer(async (req, res) => {
   const delen = [];
   for await (const d of req) delen.push(d);
   const body = Buffer.concat(delen);
+  if (req.url === '/__test/foto-info') { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(fotoInfo)); return; }
   if (req.url === '/__test/mails') { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify(mails)); return; }
   if (req.url === '/__test/laatste-code') { res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); res.end(JSON.stringify({ code: laatsteCode })); return; }
   const r = await verwerk(new Request('http://localhost:' + poort + req.url, { method: req.method, headers: req.headers, body: body.length ? body : undefined }), env);
