@@ -1,6 +1,6 @@
 // Bouwt de website (Nederlands en Engels) naar site/www. Draai: node site/maak.mjs
 // De Worker serveert site/www vanaf de hoofdmap van veilinganalyser.nl; de app staat op /app.
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,6 +8,15 @@ const HIER = dirname(fileURLToPath(import.meta.url));
 const UIT = join(HIER, 'www');
 const BEDRIJF = { naam: 'Xtenate', kvk: '85656364', btw: 'NL004127521B86', adres: 'Besoyensestraat 42, 5141 AK Waalwijk', email: 'info@veilinganalyser.nl' };
 const GECONTROLEERD = '29 oktober 2026';
+const GECONTROLEERD_ISO = '2026-10-29';
+// Aantal gratis analyses bij een nieuw account: dezelfde waarde als de server gebruikt (WELKOM_TEGOED in server/wrangler.toml),
+// zodat alle teksten op de site vanzelf kloppen als je dat getal verandert. Voor een test kan WELKOM_TEGOED als omgevingsvariabele worden meegegeven.
+const WELKOM = (() => {
+  if (/^\d+$/.test(process.env.WELKOM_TEGOED || '')) return Number(process.env.WELKOM_TEGOED);
+  const m = readFileSync(join(HIER, '..', 'server', 'wrangler.toml'), 'utf8').match(/^WELKOM_TEGOED\s*=\s*"?(\d+)"?/m);
+  if (!m) throw new Error('WELKOM_TEGOED ontbreekt in server/wrangler.toml');
+  return Number(m[1]);
+})();
 
 const LOGO = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#E2B051" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.5 12 4l8 5.5v9.5H4z"></path><circle cx="12" cy="13" r="2.2"></circle></svg>';
 
@@ -32,7 +41,7 @@ function voet(taal) {
   <div><b>${nl ? 'De app' : 'The app'}</b><ul><li><a href="/app">${nl ? 'Naar de app' : 'Open the app'}</a></li><li>© 2026 ${BEDRIJF.naam}</li></ul></div>
 </div></footer>`;
 }
-function pagina({ taal = 'nl', titel, beschrijving, pad, actief, inhoud, script = '' }) {
+function pagina({ taal = 'nl', titel, beschrijving, pad, actief, inhoud, script = '', jsonld = null }) {
   const alt = taal === 'nl' ? (pad === '/' ? '/en/' : pad === '/prijzen' ? '/en/pricing' : null) : (pad === '/en/' ? '/' : pad === '/en/pricing' ? '/prijzen' : null);
   return `<!DOCTYPE html>
 <html lang="${taal}">
@@ -44,7 +53,8 @@ function pagina({ taal = 'nl', titel, beschrijving, pad, actief, inhoud, script 
 <link rel="canonical" href="https://veilinganalyser.nl${pad}">
 ${alt ? `<link rel="alternate" hreflang="${taal === 'nl' ? 'en' : 'nl'}" href="https://veilinganalyser.nl${alt}">\n` : ''}<meta property="og:title" content="${titel}">
 <meta property="og:description" content="${beschrijving}">
-<meta property="og:type" content="website">
+<meta property="og:type" content="${jsonld ? 'article' : 'website'}">
+${jsonld ? `<script type="application/ld+json">${JSON.stringify(jsonld).replace(/</g, '\\u003c')}</script>\n` : ''}
 <meta name="theme-color" content="#3A1F4D">
 <link rel="icon" href="/icons/icon48.png">
 <link rel="apple-touch-icon" href="/icons/icon512.png">
@@ -107,7 +117,7 @@ const HOME_NL = pagina({
     <h1>Weet tot hoeveel je kunt bieden, vóór je biedt.</h1>
     <p class="intro">Plak de link van een veilingkavel. Veiling Analyser zoekt wat hetzelfde product vandaag echt kost op Marktplaats, 2dehands en eBay, rekent opgeld en btw voor je door en zegt tot welk bod je nog goed zit.</p>
     <div class="knoppen"><a class="knop knop-hoofd" href="/app">Analyseer je eerste kavel gratis</a><a class="knop knop-twee" href="#hoe">Zo werkt het</a></div>
-    <p class="klein">10 analyses cadeau bij je account. Ze verlopen niet. Geen betaalgegevens nodig.</p>
+    <p class="klein">${WELKOM} analyses cadeau bij je account. Ze verlopen niet. Geen betaalgegevens nodig.</p>
   </div>
   <div>${voorbeeld(true)}</div>
 </div></section>
@@ -169,13 +179,13 @@ const HOME_NL = pagina({
   <details class="vraag"><summary>Werkt het met elke veilingsite?</summary><p>Met de meeste: de app leest de openbare kavelpagina. Voor bekende veilinghuizen staat in de <a href="/veilinggids/">veilinggids</a> wat je bovenop je bod betaalt. Links van Marktplaats en 2dehands zelf kun je niet laten analyseren: dat zijn geen veilingen.</p></details>
   <details class="vraag"><summary>Hoe kloppen de prijzen?</summary><p>Het zijn echte vraagprijzen, met links; een verkochte prijs telt alleen mee als die bevestigd is. Zijn er te weinig vergelijkbare advertenties, dan geeft de app geen advies. De verwachte verkoopprijs is een berekening op basis daarvan, geen garantie. Vind je dat er iets niet klopt, dan meld je dat met één tik bij de analyse. <a href="/hoe-we-rekenen">Zo rekent de app precies.</a></p></details>
   <details class="vraag"><summary>Haalt een handelaar niet meer dan een particulier?</summary><p>Vaak wel. De app rekent met wat een particulier krijgt bij verkoop aan een particulier. Haal jij meer of minder, pas de verkoopprijs dan zelf aan. <a href="/hoe-we-rekenen">Lees hoe de app rekent.</a></p></details>
-  <details class="vraag"><summary>Gaan mijn gratis analyses verloren?</summary><p>Nee. De 10 analyses bij je account en losse bundels blijven staan tot je ze gebruikt.</p></details>
+  <details class="vraag"><summary>Gaan mijn gratis analyses verloren?</summary><p>Nee. De ${WELKOM} analyses bij je account en losse bundels blijven staan tot je ze gebruikt.</p></details>
   <details class="vraag"><summary>Kan ik opzeggen?</summary><p>Altijd, per maand. Je abonnement loopt door tot het einde van de betaalde maand.</p></details>
   <details class="vraag"><summary>Wat gebeurt er met mijn gegevens?</summary><p>We vragen alleen je e-mailadres. Je kunt je gegevens altijd downloaden of je account verwijderen. Lees meer in het <a href="/privacy">privacybeleid</a>.</p></details>
 </div></section>
 
 <section class="sectie sectie-donker"><div class="wrap rij" style="align-items:center">
-  <div><h2 style="margin-bottom:8px">Plak je eerste kavel</h2><p>10 analyses cadeau. Geen betaalgegevens nodig.</p></div>
+  <div><h2 style="margin-bottom:8px">Plak je eerste kavel</h2><p>${WELKOM} analyses cadeau. Geen betaalgegevens nodig.</p></div>
   <div style="flex:0 1 auto"><a class="knop knop-messing" href="/app">Start gratis</a></div>
 </div></section>`,
   script: REVIEWS_JS(true)
@@ -219,9 +229,9 @@ function prijzenInhoud(nl) {
     : ['Real asking prices and sold items, with links', 'Buyer\'s premium, VAT and lot fees from the lot page', 'Maximum bid for the margin you choose', 'Photo check during an analysis', 'Cars: data from the Dutch vehicle register (RDW)', 'Analyse several links at once', 'Lots grouped per auction, closing alerts and calendar', 'Your lots on all your devices', 'Track and export profit per sold lot'];
   return `<section class="held"><div class="wrap smal" style="text-align:center">
   <h1>${nl ? 'Betaal voor wat je gebruikt' : 'Pay for what you use'}</h1>
-  <p class="intro" style="margin:16px auto 0">${nl ? 'Begin met 10 gratis analyses. Bied je af en toe, koop dan een losse bundel. Bied je vaak, dan is een abonnement voordeliger. Alle prijzen zijn inclusief btw.' : 'Start with 10 free analyses. Bid now and then? Buy a one-off bundle. Bid often? A subscription is cheaper. All prices include VAT.'}</p>
+  <p class="intro" style="margin:16px auto 0">${nl ? 'Begin met ' + WELKOM + ' gratis analyses. Bied je af en toe, koop dan een losse bundel. Bied je vaak, dan is een abonnement voordeliger. Alle prijzen zijn inclusief btw.' : 'Start with ' + WELKOM + ' free analyses. Bid now and then? Buy a one-off bundle. Bid often? A subscription is cheaper. All prices include VAT.'}</p>
 </div></section>
-<section class="wrap"><div class="welkom"><div style="flex:1 1 420px"><h2 style="font-size:24px;margin-bottom:4px">${nl ? 'Welkomstbundel: 10 analyses gratis' : 'Welcome bundle: 10 free analyses'}</h2><p>${nl ? 'Eenmalig bij je account. Ze verlopen niet: je gebruikt ze wanneer je wilt.' : 'Once, with your account. They never expire.'}</p></div><a class="knop knop-hoofd" href="/app">${nl ? 'Account maken' : 'Create account'}</a></div></section>
+<section class="wrap"><div class="welkom"><div style="flex:1 1 420px"><h2 style="font-size:24px;margin-bottom:4px">${nl ? 'Welkomstbundel: ' + WELKOM + ' analyses gratis' : 'Welcome bundle: ' + WELKOM + ' free analyses'}</h2><p>${nl ? 'Eenmalig bij je account. Ze verlopen niet: je gebruikt ze wanneer je wilt.' : 'Once, with your account. They never expire.'}</p></div><a class="knop knop-hoofd" href="/app">${nl ? 'Account maken' : 'Create account'}</a></div></section>
 <section class="sectie" style="padding-bottom:0"><div class="wrap">
   <h2 style="margin-bottom:6px">${nl ? 'Losse bundels' : 'One-off bundles'}</h2><p style="color:var(--ink-2)">${nl ? 'Eén keer betalen, geen abonnement. Verlopen niet.' : 'Pay once, no subscription. Never expire.'}</p>
   <div class="raster pakketten pakketten-2">${bundels.map(b => pakketKaart(nl, b)).join('')}</div>
@@ -253,30 +263,39 @@ function prijzenInhoud(nl) {
   <p class="bron" style="margin-top:14px">${nl ? 'Betalen gaat via Stripe. Je betaalgegevens gaan rechtstreeks naar Stripe; wij zien ze niet.' : 'Payments are handled by Stripe. Your payment details go straight to Stripe; we never see them.'}</p>
 </div></section>`;
 }
-const PRIJZEN_NL = pagina({ titel: 'Prijzen – Veiling Analyser', beschrijving: 'Begin met 10 gratis analyses. Losse bundels vanaf €4,99 en abonnementen vanaf €4,99 per maand, inclusief btw.', pad: '/prijzen', actief: 'prijzen', inhoud: prijzenInhoud(true) });
+const PRIJZEN_NL = pagina({ titel: 'Prijzen – Veiling Analyser', beschrijving: 'Begin met ' + WELKOM + ' gratis analyses. Losse bundels vanaf €4,99 en abonnementen vanaf €4,99 per maand, inclusief btw.', pad: '/prijzen', actief: 'prijzen', inhoud: prijzenInhoud(true) });
 
 // ── Veilinggids ──
 // Alleen wat bij de bron is gecontroleerd. Bij twijfel: "verschilt per veiling".
 const GIDS = [
   {
-    slug: 'hnvi', naam: 'HNVI', land: 'Nederland',
+    slug: 'hnvi', naam: 'HNVI', land: 'Nederland', gecontroleerd: '21 december 2026', gecontroleerdIso: '2026-12-21',
     kort: '19% opgeld, btw over bod en opgeld',
     cijfers: [['Opgeld', '19%', 'bovenop je bod'], ['Btw', '21%', 'in de meeste gevallen, over bod en opgeld'], ['Vaste kosten per kavel', 'Geen', 'niet genoemd in de voorwaarden']],
     voorbeeld: { bod: 100, regels: [['Opgeld 19%', 19], ['Btw 21% over €119,00', 24.99]], totaal: 143.99 },
-    tekst: '<p>Bij HNVI bied je exclusief 19% opgeld en exclusief btw. Over het bod én het opgeld komt in de meeste gevallen 21% btw. Een bod van €100 kost je zo €143,99. Staat bij een kavel een ander btw-tarief, dan leest de app dat van de kavelpagina.</p>',
+    tekst: '<p>Bij HNVI bied je exclusief 19% opgeld en exclusief btw, tenzij bij het kavel iets anders staat. Over het bod én het opgeld komt in de meeste gevallen 21% btw. Een bod van €100 kost je zo €143,99. Staat bij een kavel een ander opgeld of btw-tarief, dan leest de app dat van de kavelpagina.</p>',
     extra: '<h2>Ophalen en betalen</h2><ul class="lijst"><li>Ophalen kan alleen op de afhaaldag die bij de veiling staat. Opsturen is niet mogelijk.</li><li>Betaal uiterlijk 24 uur vóór de afhaaldag per bank (weekend en feestdagen tellen niet mee). Lukt dat niet, dan betaal je op de afhaaldag contant of met pin, als pinnen daar kan.</li><li>Neem zelf gereedschap en vervoer mee; ophalen en demonteren is voor eigen rekening en risico.</li></ul><h2>Let op</h2><ul class="lijst"><li>Kavels worden voetstoots verkocht, zonder garantie. Ga als het kan naar de kijkdag.</li><li>Een bod is onherroepelijk. Biedt iemand in de laatste drie minuten, dan wordt de veiling met vijf minuten verlengd.</li><li>Haal je een kavel niet (op tijd) op, dan kan HNVI een boete rekenen ter hoogte van de koopsom, of het opgeld en bijkomende kosten plus €20 administratiekosten en btw.</li></ul>',
-    bron: 'Algemene voorwaarden HNVI', bronUrl: 'https://www.hnvi.nl/algemene-voorwaarden'
+    bron: 'Algemene voorwaarden en veelgestelde vragen HNVI', bronUrl: 'https://www.hnvi.nl/faq'
   },
   {
     slug: 'troostwijk', naam: 'Troostwijk Auctions', land: 'Nederland en België',
     kort: 'Opgeld verschilt per veiling, plus btw',
     cijfers: [['Opgeld', 'Per veiling', 'staat bij de veiling'], ['Btw', 'Erbij', 'volgens de veiling'], ['Vaste kosten per kavel', 'Geen', 'in de algemene voorwaarden']],
     tekst: '<p>Troostwijk rekent opgeld: een percentage over je bod, plus btw. Hoe hoog dat percentage is, staat niet in de algemene voorwaarden maar in de voorwaarden van elke veiling. Kijk dus per veiling, of laat de app het van de kavelpagina lezen.</p><p>Biedingen zijn altijd zonder opgeld en belastingen: wat je bovenop je bod betaalt, komt er na het gunnen bij.</p>',
-    extra: '<h2>Let op</h2><ul class="lijst"><li>Haal je een kavel niet op tijd op, dan kan Troostwijk opslag- en administratiekosten rekenen, volgens de algemene voorwaarden minstens €350.</li><li>Herroep je als consument een aankoop, dan rekent Troostwijk volgens de voorwaarden €25 per kavel voor de kosten.</li></ul><h2>BVA Auctions</h2><p>De website van BVA Auctions (bva-auctions.com) stuurt inmiddels door naar Troostwijk Auctions (gecontroleerd op 31 oktober 2026). Beide horen bij TBAuctions.</p>',
+    extra: '<h2>Let op</h2><ul class="lijst"><li>Haal je een kavel niet op tijd op, dan kan Troostwijk opslag- en administratiekosten rekenen, volgens de algemene voorwaarden minstens €350.</li><li>Herroep je als consument een aankoop, dan rekent Troostwijk volgens de voorwaarden €25 per kavel voor de kosten.</li></ul><h2>BVA Auctions</h2><p>De website van BVA Auctions (bva-auctions.com) stuurt inmiddels door naar Troostwijk Auctions (gecontroleerd op 31 oktober 2026). Beide horen bij TBAuctions. Lees meer op de pagina over <a href="/veilinggids/bva-auctions">BVA Auctions</a>.</p>',
     bron: 'Algemene voorwaarden online veiling TroostwijkAuctions.com', bronUrl: 'https://api.troostwijkauctions.com/salefile/terms/36301/0/126?language=nl'
   },
   {
-    slug: 'catawiki', naam: 'Catawiki', land: 'Europa',
+    slug: 'bva-auctions', naam: 'BVA Auctions', land: 'Nederland',
+    kort: 'Nu onderdeel van Troostwijk Auctions (TBAuctions)',
+    cijfers: [['Eigenaar', 'TBAuctions', 'samen met Troostwijk Auctions'], ['Opgeld', 'Per veiling', 'staat bij de veiling'], ['Btw', 'Erbij', 'volgens de veiling']],
+    tekst: '<p>BVA Auctions en Troostwijk Auctions zijn in 2018 samengegaan onder de holding TBAuctions. De website van BVA Auctions (bva-auctions.com) stuurt inmiddels door naar Troostwijk Auctions (gecontroleerd op 31 oktober 2026). Zoek je kosten van een kavel die oorspronkelijk bij BVA stond, kijk dan bij <a href="/veilinggids/troostwijk">Troostwijk</a>.</p><p>Het opgeld bij BVA verschilde van veiling tot veiling en staat bij de veiling zelf. Een percentage dat we niet bij de bron kunnen controleren, noemen we hier niet: een verkeerd getal kost je geld. Plak daarom de link van het kavel in de app. De app leest het opgeld en de btw van de kavelpagina.</p>',
+    extra: '<h2>Let op</h2><ul class="lijst"><li>Oude kavellinks van BVA Auctions kunnen nog werken of doorsturen. Controleer altijd op de pagina zelf wat er bovenop het bod komt.</li><li>Biedingen zijn bij dit soort veilingen meestal exclusief opgeld en belastingen. Reken dus altijd met het totaalbedrag.</li></ul>',
+    bron: 'Oaklins: Troostwijk Auctions has merged with BVA Auctions', bronUrl: 'https://www.oaklins.com/nl/en/deals/104146/',
+    gecontroleerd: '21 december 2026', gecontroleerdIso: '2026-12-21'
+  },
+  {
+    slug: 'catawiki', naam: 'Catawiki', land: 'Europa', gecontroleerd: '21 december 2026', gecontroleerdIso: '2026-12-21',
     kort: 'Kopersbescherming 9% + €3, inclusief btw',
     cijfers: [['Kopersbescherming', '9%', 'van je winnende bod'], ['Vast bedrag', '€3', 'per aankoop'], ['Btw', 'Inbegrepen', 'in de kopersbescherming, waar van toepassing']],
     voorbeeld: { bod: 100, regels: [['Kopersbescherming 9%', 9], ['Vast bedrag', 3]], totaal: 112, noot: 'Verzendkosten komen er nog bij.' },
@@ -323,6 +342,17 @@ function gidsPagina(h) {
     titel: `Kosten bij ${h.naam}: wat betaal je bovenop je bod? – Veiling Analyser`,
     beschrijving: `Opgeld, btw en andere kosten bij ${h.naam}, met een rekenvoorbeeld. ${h.kort}.`,
     pad: `/veilinggids/${h.slug}`, actief: 'gids',
+    jsonld: {
+      '@context': 'https://schema.org',
+      '@graph': [
+        { '@type': 'Article', headline: `Kosten bij ${h.naam}: wat betaal je bovenop je bod?`, description: `Opgeld, btw en andere kosten bij ${h.naam}. ${h.kort}.`, inLanguage: 'nl', dateModified: h.gecontroleerdIso || GECONTROLEERD_ISO, mainEntityOfPage: `https://veilinganalyser.nl/veilinggids/${h.slug}`, author: { '@type': 'Organization', name: BEDRIJF.naam }, publisher: { '@type': 'Organization', name: 'Veiling Analyser', url: 'https://veilinganalyser.nl' } },
+        { '@type': 'BreadcrumbList', itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Veiling Analyser', item: 'https://veilinganalyser.nl/' },
+          { '@type': 'ListItem', position: 2, name: 'Veilinggids', item: 'https://veilinganalyser.nl/veilinggids/' },
+          { '@type': 'ListItem', position: 3, name: h.naam, item: `https://veilinganalyser.nl/veilinggids/${h.slug}` }
+        ] }
+      ]
+    },
     inhoud: `<section class="sectie"><div class="wrap smal artikel">
   <p class="kruimel"><a href="/veilinggids/">Veilinggids</a> › ${h.naam}</p>
   <h1 style="font-size:clamp(32px,4.4vw,48px)">Kosten bij ${h.naam}: wat betaal je bovenop je bod?</h1>
@@ -332,13 +362,14 @@ function gidsPagina(h) {
   ${tabel}
   ${h.extra || ''}
   <div class="melding" style="margin:28px 0 16px;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center"><p style="margin:0;flex:1 1 300px;font-weight:600">Wil je weten tot hoeveel je op een kavel van ${h.naam} kunt bieden? Plak de link in de app.</p><a class="knop knop-hoofd" href="/app">Analyseer een kavel</a></div>
-  <p class="bron">Bron: ${h.bronUrl ? `<a href="${h.bronUrl}" rel="nofollow noopener" target="_blank">${h.bron}</a>` : h.bron}. Gecontroleerd op ${GECONTROLEERD}. Kosten kunnen per veiling verschillen; de voorwaarden van het veilinghuis gaan altijd voor.</p>
+  <h2>Meer lezen</h2><ul class="lijst"><li><a href="/verhalen/opgeld-berekenen">Wat is opgeld en hoe reken je het uit?</a></li><li><a href="/verhalen/margeregeling-of-btw">Margeregeling of 21% btw</a></li><li><a href="/hoe-we-rekenen">Zo rekent de app</a></li>${GIDS.filter(x => x.slug !== h.slug).slice(0, 3).map(x => `<li><a href="/veilinggids/${x.slug}">Kosten bij ${x.naam}</a></li>`).join('')}<li><a href="/veilinggids/">Alle veilinghuizen in de veilinggids</a></li></ul>
+  <p class="bron">Bron: ${h.bronUrl ? `<a href="${h.bronUrl}" rel="nofollow noopener" target="_blank">${h.bron}</a>` : h.bron}. Gecontroleerd op ${h.gecontroleerd || GECONTROLEERD}. Kosten kunnen per veiling verschillen; de voorwaarden van het veilinghuis gaan altijd voor.</p>
 </div></section>`
   });
 }
 const GIDS_INDEX = pagina({
   titel: 'Veilinggids: kosten per veilinghuis – Veiling Analyser',
-  beschrijving: 'Wat betaal je bovenop je bod bij HNVI, Troostwijk, Catawiki, Nedveiling en andere veilinghuizen? Opgeld, btw en vaste kosten, gecontroleerd bij de bron.',
+  beschrijving: 'Wat betaal je bovenop je bod bij HNVI, Troostwijk, BVA Auctions, Catawiki, Nedveiling en andere veilinghuizen? Opgeld, btw en vaste kosten, gecontroleerd bij de bron.',
   pad: '/veilinggids/', actief: 'gids',
   inhoud: `<section class="sectie"><div class="wrap">
   <h1 style="font-size:clamp(34px,4.6vw,52px)">Veilinggids</h1>
@@ -509,7 +540,7 @@ const HOME_EN = pagina({
     <h1>Know how much to bid, before you bid.</h1>
     <p class="intro">Paste the link of an auction lot. Veiling Analyser checks what the same product really sells for today on Marktplaats, 2dehands and eBay, adds the buyer's premium and VAT, and tells you the highest bid that still makes sense.</p>
     <div class="knoppen"><a class="knop knop-hoofd" href="/app">Analyse your first lot for free</a><a class="knop knop-twee" href="#how">How it works</a></div>
-    <p class="klein">10 free analyses with your account. They never expire. No payment details needed. The app itself is in Dutch.</p>
+    <p class="klein">${WELKOM} free analyses with your account. They never expire. No payment details needed. The app itself is in Dutch.</p>
   </div>
   <div>${voorbeeld(false)}</div>
 </div></section>
@@ -536,12 +567,12 @@ const HOME_EN = pagina({
 </div></section>
 
 <section class="sectie sectie-donker"><div class="wrap rij" style="align-items:center">
-  <div><h2 style="margin-bottom:8px">Paste your first lot</h2><p>10 free analyses. No payment details needed.</p></div>
+  <div><h2 style="margin-bottom:8px">Paste your first lot</h2><p>${WELKOM} free analyses. No payment details needed.</p></div>
   <div style="flex:0 1 auto"><a class="knop knop-messing" href="/app">Start free</a></div>
 </div></section>`,
   script: REVIEWS_JS(false)
 });
-const PRIJZEN_EN = pagina({ taal: 'en', titel: 'Pricing – Veiling Analyser', beschrijving: 'Start with 10 free analyses. One-off bundles from €4.99 and subscriptions from €4.99 a month, VAT included.', pad: '/en/pricing', actief: 'prijzen', inhoud: prijzenInhoud(false) });
+const PRIJZEN_EN = pagina({ taal: 'en', titel: 'Pricing – Veiling Analyser', beschrijving: 'Start with ' + WELKOM + ' free analyses. One-off bundles from €4.99 and subscriptions from €4.99 a month, VAT included.', pad: '/en/pricing', actief: 'prijzen', inhoud: prijzenInhoud(false) });
 
 // ── Wegschrijven ──
 const BESTANDEN = {
