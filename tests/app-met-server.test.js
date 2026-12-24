@@ -43,7 +43,7 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
   check('Kosten: 40 × 1,17 × 1,21 = €56,628', Math.abs(k.kosten.totaal - 56.628) < 1e-9, k.kosten.totaal);
   check('Max bod bij €80 en 20%: floor(64 / 1,4157) = €45', k.maxBod === 45, k.maxBod);
   check('Klant ziet geen API-kosten', k.api_usd === null);
-  check('Verbruik bijgewerkt: 1 van 3', await page.evaluate(() => account.gebruikt === 1));
+  check('Welkomsttegoed gebruikt: tegoed 3 → 2, maandverbruik blijft 0 (telt niet mee voor een abonnement)', await page.evaluate(() => account.gebruikt === 0 && account.tegoed === 2));
   check('Agenda- en meldingenknop zichtbaar (sluitingstijd bekend)', await page.isVisible('button:has-text("In agenda")') && await page.isVisible('button:has-text("Meldingen")'));
   await page.screenshot({ path: OUT + '/srv-resultaat.png', fullPage: true });
 

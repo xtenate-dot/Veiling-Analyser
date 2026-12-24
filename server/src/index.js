@@ -111,9 +111,13 @@ async function huidigeGebruiker(request, env) {
   rij._token = token;
   return rij;
 }
+// Tijdelijke markering in verbruik.url voor een analyse die is vastgelegd maar nog loopt
+const RESERVERING = '__loopt__';
 function maandBegin() { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); }
+// Telt alleen analyses die uit het abonnement zelf kwamen. Analyses uit welkomsttegoed of een losse bundel (uit_tegoed = 1)
+// tellen niet mee voor de maandlimiet; die staan al in het tegoed.
 async function verbruikDezeMaand(env, gebruikerId) {
-  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM verbruik WHERE gebruiker_id = ? AND tijd >= ?').bind(gebruikerId, maandBegin()).first();
+  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM verbruik WHERE gebruiker_id = ? AND tijd >= ? AND uit_tegoed = 0').bind(gebruikerId, maandBegin()).first();
   return r ? r.n : 0;
 }
 // ── Limieten tegen misbruik ──────────────────────────────────────────────────
@@ -447,7 +451,7 @@ async function mijnGegevens(request, env) {
   const g = await huidigeGebruiker(request, env);
   await zetOudeKavelsOver(env, g.id);
   const iso = t => t ? new Date(t).toISOString() : null;
-  const verbruik = await env.DB.prepare('SELECT tijd, url FROM verbruik WHERE gebruiker_id = ? ORDER BY tijd').bind(g.id).all();
+  const verbruik = await env.DB.prepare('SELECT tijd, url FROM verbruik WHERE gebruiker_id = ? AND (url IS NULL OR url != ?) ORDER BY tijd').bind(g.id, RESERVERING).all();
   const kv = await env.DB.prepare('SELECT data, bijgewerkt FROM kavel_items WHERE gebruiker_id = ? ORDER BY bijgewerkt').bind(g.id).all();
   const aankopen = await env.DB.prepare('SELECT bundel, analyses, tijd FROM aankopen WHERE gebruiker_id = ? ORDER BY tijd').bind(g.id).all();
   const fb = await env.DB.prepare('SELECT tijd, soort, tekst, kavel_url, product FROM feedback WHERE gebruiker_id = ? ORDER BY tijd').bind(g.id).all();
@@ -543,6 +547,7 @@ export function zorgVoorSchema(env) {
     await kolomErbij('ALTER TABLE aankopen ADD COLUMN betaling TEXT');
     await kolomErbij('ALTER TABLE aankopen ADD COLUMN teruggeboekt INTEGER NOT NULL DEFAULT 0');
     await kolomErbij('ALTER TABLE gebruikers ADD COLUMN abonnement_stopt INTEGER NOT NULL DEFAULT 0');
+    await kolomErbij('ALTER TABLE verbruik ADD COLUMN uit_tegoed INTEGER NOT NULL DEFAULT 0');
     await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_aankopen_betaling ON aankopen(betaling)').run();
     const nieuweKolom = await kolomErbij('ALTER TABLE kavel_items ADD COLUMN sluit INTEGER');
     await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_kavel_sluit ON kavel_items(sluit)').run();
@@ -703,6 +708,7 @@ export async function opruimen(env, nu = Date.now()) {
     ['uitnodigingen', 'DELETE FROM uitnodigingen WHERE gemaakt < ?', [nu - 60 * dag]],
     ['pogingen', 'DELETE FROM pogingen WHERE tijd < ?', [nu - dag]],
     ['prijscache', 'DELETE FROM prijscache WHERE tijd < ?', [nu - CACHE_DAGEN * dag]],
+    ['reserveringen', 'DELETE FROM verbruik WHERE url = ? AND tijd < ?', [RESERVERING, nu - 15 * 60000]],
     ['links', 'UPDATE verbruik SET url = NULL WHERE url IS NOT NULL AND tijd < ?', [nu - 90 * dag]],
     ['verbruik', 'DELETE FROM verbruik WHERE tijd < ?', [nu - 400 * dag]],
     ['verwijderd', 'DELETE FROM verwijderd WHERE tijd < ?', [nu - 365 * dag]],
@@ -835,6 +841,8 @@ async function telFout(env, bericht) {
 }
 
 // ── Analyse ──────────────────────────────────────────────────────────────────
+// Bekende wildcard-DNS-diensten (naam bevat het IP-adres en wijst daar naartoe)
+const WILDCARD_DNS = ['nip.io', 'sslip.io', 'xip.io', 'localtest.me', 'lvh.me', 'vcap.me', 'traefik.me', 'local.gd', 'localhost.direct', 'lacolhost.com'];
 function veiligAdres(url) {
   let u;
   try { u = new URL(url); } catch (e) { return false; }
@@ -843,6 +851,10 @@ function veiligAdres(url) {
   const h = u.hostname.toLowerCase().replace(/\.$/, '');
   if (!h.includes('.') || h === 'localhost' || /\.(localhost|local|internal|lan|home|arpa)$/.test(h) || /^[\d.]+$/.test(h) || /^0x/i.test(h) || h.includes(':') || h.includes('[')) return false;
   if (u.port && !['80', '443', '8080', '8443'].includes(u.port)) return false;
+  // Diensten die elke naam laten wijzen naar een IP-adres (bijv. 127.0.0.1.nip.io): daarmee is de controle op IP-adressen te omzeilen
+  if (WILDCARD_DNS.some(d => h === d || h.endsWith('.' + d))) return false;
+  // Een IP-adres als losse stukken in de naam (a.127.0.0.1.b) wijst op hetzelfde trucje bij andere diensten
+  if (/(^|\.)(\d{1,3}\.){3}\d{1,3}(\.|$)/.test(h)) return false;
   return true;
 }
 // Haalt de kavelpagina zelf op (gratis) zodat het model alleen een compacte versie hoeft te lezen
@@ -916,11 +928,19 @@ function apiTegoedFout(e) {
   return /credit balance|billing|purchase credits|insufficient/i.test(m) || e.status === 401 || e.status === 403 || e.apiType === 'authentication_error' || e.apiType === 'permission_error' || e.apiType === 'billing_error';
 }
 // Kosten van één analyse bewaren, met de tokens erbij (kolom tokens; werkt ook als die kolom nog niet bestaat)
-async function bewaarVerbruik(env, gebruikerId, usd, url, tokens) {
+async function bewaarVerbruik(env, gebruikerId, usd, url, tokens, uitTegoed) {
   try {
-    await env.DB.prepare('INSERT INTO verbruik (gebruiker_id, tijd, usd, url, tokens) VALUES (?, ?, ?, ?, ?)').bind(gebruikerId, Date.now(), usd, url, tokens ? JSON.stringify(tokens) : null).run();
+    await env.DB.prepare('INSERT INTO verbruik (gebruiker_id, tijd, usd, url, tokens, uit_tegoed) VALUES (?, ?, ?, ?, ?, ?)').bind(gebruikerId, Date.now(), usd, url, tokens ? JSON.stringify(tokens) : null, uitTegoed ? 1 : 0).run();
   } catch (e) {
     await env.DB.prepare('INSERT INTO verbruik (gebruiker_id, tijd, usd, url) VALUES (?, ?, ?, ?)').bind(gebruikerId, Date.now(), usd, url).run();
+  }
+}
+// De vastgelegde regel van een geslaagde abonnementsanalyse bijwerken met de echte kosten en de link
+async function rondReserveringAf(env, id, usd, url, tokens) {
+  try {
+    await env.DB.prepare('UPDATE verbruik SET usd = ?, url = ?, tokens = ? WHERE id = ?').bind(usd, url, tokens ? JSON.stringify(tokens) : null, id).run();
+  } catch (e) {
+    await env.DB.prepare('UPDATE verbruik SET usd = ?, url = ? WHERE id = ?').bind(usd, url, id).run();
   }
 }
 async function analyse(request, env) {
@@ -972,16 +992,24 @@ async function analyse(request, env) {
     await meldEigenaar(env, 'budget', 'Dagbudget bereikt', 'De server heeft het dagbudget voor AI-kosten bereikt. Analyses worden geweigerd tot het budget weer vrij is. Verhoog DAGBUDGET_USD in wrangler.toml als dit door echte klanten komt.');
     throw new Fout(503, 'budget', 'De analyseservice is voor vandaag even vol. Probeer het later opnieuw.');
   }
-  // Tegoed vooraf vastleggen (in één stap, dus niet dubbel te gebruiken); bij een mislukte analyse komt het terug
-  if (uitTegoed) {
+  // De analyse vooraf vastleggen, in één stap per bron, dus ook bij gelijktijdige verzoeken niet vaker dan er ruimte is.
+  // Eerst de maandruimte van het abonnement (alleen een regel erbij als er nog ruimte is), daarna het tegoed. Bij een mislukte analyse komt het terug.
+  let reservering = null, uitTegoedNu = false;
+  if (p[plan].limiet > 0) {
+    const rr = await env.DB.prepare('INSERT INTO verbruik (gebruiker_id, tijd, usd, url, uit_tegoed) SELECT ?, ?, 0, ?, 0 WHERE (SELECT COUNT(*) FROM verbruik WHERE gebruiker_id = ? AND tijd >= ? AND uit_tegoed = 0) < ?')
+      .bind(g.id, Date.now(), RESERVERING, g.id, maandBegin(), p[plan].limiet).run();
+    if (rr.meta && rr.meta.changes) reservering = rr.meta.last_row_id;
+  }
+  if (!reservering) {
     const af = await env.DB.prepare('UPDATE tegoed SET saldo = saldo - 1, bijgewerkt = ? WHERE gebruiker_id = ? AND saldo > 0').bind(Date.now(), g.id).run();
     if (!af.meta || !af.meta.changes) throw geenTegoed();
+    uitTegoedNu = true;
   }
   const lopendTijd = Date.now() + Math.random();
-  await env.DB.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').bind('lopend:' + g.id, lopendTijd).run();
   const teller = { usd: 0 };
   let res;
   try {
+    await env.DB.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').bind('lopend:' + g.id, lopendTijd).run();
     res = await K.analyseer({ url, extra, fotos, hergebruik: b.hergebruik !== false }, {
       anthropic: anthropicVia(env, teller),
       haalPagina: haalPagina,
@@ -1003,8 +1031,9 @@ async function analyse(request, env) {
     });
   } catch (e) {
     // Mislukt: geen tegoed kwijt, maar de gemaakte AI-kosten tellen wel mee voor het dagbudget (gebruiker 0 = geen klant)
-    if (uitTegoed) await tegoedErbij(env, g.id, 1);
-    if (teller.usd > 0) await bewaarVerbruik(env, 0, teller.usd, null, teller.tokens);
+    if (uitTegoedNu) await tegoedErbij(env, g.id, 1);
+    if (reservering) await env.DB.prepare('DELETE FROM verbruik WHERE id = ?').bind(reservering).run();
+    if (teller.usd > 0) await bewaarVerbruik(env, 0, teller.usd, null, teller.tokens, false);
     // Leeg API-tegoed of een ongeldige sleutel is niet de schuld van de klant: duidelijke melding, mail naar de eigenaar,
     // en het telt niet mee voor de "even wachten"-beveiliging van de klant
     if (apiTegoedFout(e)) {
@@ -1022,13 +1051,16 @@ async function analyse(request, env) {
   let nieuwSaldo, gebruiktNu;
   if (onvoldoende) {
     await env.DB.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').bind('onvoldoende:' + g.id, Date.now() + Math.random()).run();
-    if (uitTegoed) await tegoedErbij(env, g.id, 1);
-    await bewaarVerbruik(env, 0, Math.max(teller.usd, res.usd || 0), null, teller.tokens);
+    if (uitTegoedNu) await tegoedErbij(env, g.id, 1);
+    if (reservering) await env.DB.prepare('DELETE FROM verbruik WHERE id = ?').bind(reservering).run();
+    await bewaarVerbruik(env, 0, Math.max(teller.usd, res.usd || 0), null, teller.tokens, false);
     nieuwSaldo = saldo; gebruiktNu = gebruikt;
     (res.waarschuwingen = res.waarschuwingen || []).push('Er is geen betrouwbaar advies mogelijk. Deze analyse is niet van je tegoed afgegaan.');
   } else {
-    await bewaarVerbruik(env, g.id, Math.max(teller.usd, res.usd || 0), url.slice(0, 500), teller.tokens);
-    nieuwSaldo = uitTegoed ? Math.max(0, saldo - 1) : saldo; gebruiktNu = gebruikt + 1;
+    const kosten = Math.max(teller.usd, res.usd || 0);
+    if (reservering) await rondReserveringAf(env, reservering, kosten, url.slice(0, 500), teller.tokens);
+    else await bewaarVerbruik(env, g.id, kosten, url.slice(0, 500), teller.tokens, true);
+    nieuwSaldo = uitTegoedNu ? Math.max(0, saldo - 1) : saldo; gebruiktNu = uitTegoedNu ? gebruikt : gebruikt + 1;
   }
   res.tegoed_terug = onvoldoende;
   res.verbruik = { gebruikt: gebruiktNu, limiet: p[plan].limiet, plan: plan, tegoed: nieuwSaldo, beschikbaar: beschikbaarVan(p[plan].limiet, gebruiktNu, nieuwSaldo) };

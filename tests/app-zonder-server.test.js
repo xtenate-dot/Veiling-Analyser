@@ -102,7 +102,7 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   check('Bedragen lezen', JSON.stringify(r.leesEuro.slice(0, 3)) === '[2.5,0,1250]' && Number.isNaN(r.leesEuro[3]), r.leesEuro);
   check('Getallen uit AI-tekst', JSON.stringify(r.num) === '[1234.56,250,12,null]', r.num);
   check('Productnaam uit link', r.naam[0] === 'Apple macbook pro 14' && /heftruck toyota/i.test(r.naam[1]), r.naam);
-  check('Veilinghuis herkennen', r.det[0] === 'HNVI' && r.det[1] === 'Catawiki' && r.det[2] === 'Onbekend' && r.det[3] === 0.18, r.det);
+  check('Veilinghuis herkennen', r.det[0] === 'HNVI' && r.det[1] === 'Catawiki' && r.det[2] === 'Onbekend' && r.det[3] === 0.09, r.det);
 
   // ── 2. Volledige analyse via het formulier ──
   await page.evaluate(() => switchTab('analyse'));

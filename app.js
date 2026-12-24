@@ -554,14 +554,16 @@ function prijsDatumTxt(pr) {
   if (dd.toDateString() === nu.toDateString()) return 'van vandaag';
   return 'van ' + dd.toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
 }
+// Hele euro's naar beneden; de kleine marge voorkomt dat 99,99999999999999 (rekenfout) als € 99 telt terwijl het € 100 is
+function afrondBod(x) { return Math.floor(x + 1e-9); }
 // Rekent kosten, maximaal bod en advies door. Alle bedragen komen hier vandaan, niet van het AI-model.
 function herberekenKosten(k) {
   var t = tariefVan(k);
   var doel = getInst().doelmarge;
   var vkst = verkoopkostenVan(k);
   var gem = verkoopprijsVan(k);
-  k.maxBod = gem ? Math.floor(bodVoorTotaal(gem * (1 - doel) - vkst, t)) : null;
-  k.breakEvenBod = gem ? Math.floor(bodVoorTotaal(gem - vkst, t)) : null;
+  k.maxBod = gem ? afrondBod(bodVoorTotaal(gem * (1 - doel) - vkst, t)) : null;
+  k.breakEvenBod = gem ? afrondBod(bodVoorTotaal(gem - vkst, t)) : null;
 
   var bod = k.huidig_bod > 0 ? k.huidig_bod : (k.kosten && k.kosten.bod > 0 ? k.kosten.bod : null);
   if (!bod) {
@@ -602,21 +604,27 @@ function herberekenKosten(k) {
 }
 
 // ── Veilinghuizen en percentages ──
-// Let op: veilingkosten verschillen per veilinghuis én per veiling. Alleen HNVI is door de gebruiker bevestigd;
-// de rest zijn startwaarden. Bij een analyse leest de app de kosten bij voorkeur van de kavelpagina zelf.
+// Let op: veilingkosten verschillen per veilinghuis én per veiling. Bevestigd bij de bron: HNVI (hnvi.nl/faq: 19% opgeld, btw erbij)
+// en Catawiki (help-pagina kopersbescherming: 9% + € 3, inclusief btw, 21 dec 2026); de rest zijn startwaarden die de app
+// als "niet geverifieerd" meldt. Bij een analyse leest de app de kosten bij voorkeur van de kavelpagina zelf.
+var BEVESTIGDE_HUIZEN = ['HNVI', 'Catawiki'];
+// Huizen die in lijsten stonden die vóór de komst van Catawiki zijn bewaard
+var OUDE_STD = ['HNVI', 'Troostwijk', 'BVA Auctions', 'Vavato', 'DTZ'];
 var VEILING_STD = [
   { naam: 'HNVI', match: 'hnvi.nl', opgeld: 0.19, btw: 0.21, vast: 0, regeling: 'volledig' },
   { naam: 'Troostwijk', match: 'troostwijk', opgeld: 0.18, btw: 0.21, vast: 0, regeling: 'volledig' },
   { naam: 'BVA Auctions', match: 'bva-auctions, bva.nl', opgeld: 0.17, btw: 0.21, vast: 0, regeling: 'volledig' },
   { naam: 'Vavato', match: 'vavato', opgeld: 0.18, btw: 0.21, vast: 0, regeling: 'volledig' },
-  { naam: 'DTZ', match: 'dtz', opgeld: 0.15, btw: 0.21, vast: 0, regeling: 'volledig' }
+  { naam: 'DTZ', match: 'dtz', opgeld: 0.15, btw: 0.21, vast: 0, regeling: 'volledig' },
+  // Catawiki: kopersbescherming 9% van het eindbod + € 3, alles inclusief btw. Het vaste bedrag kan per soort object verschillen;
+  // staat er op de kavelpagina iets anders, dan gaat die pagina voor.
+  { naam: 'Catawiki', match: 'catawiki', opgeld: 0.09, btw: 0, vast: 3, regeling: 'geen' }
 ];
 // Mediaan van 29 gemeten veilinghuizen (geveild.com, oktober 2026): 18%. Bandbreedte 4% tot 25%.
 var VEILING_ONBEKEND_STD = { opgeld: 0.18, btw: 0.21, vast: 0, regeling: 'volledig' };
 // Alleen voor herkenning van de naam; de kosten komen van de kavelpagina of de standaardwaarde.
 var VEILING_HERKENNING = [
   { naam: 'Onlineveilingmeester', match: 'onlineveilingmeester' },
-  { naam: 'Catawiki', match: 'catawiki' },
   { naam: 'Klaz', match: 'klaz.' },
   { naam: 'Surplex', match: 'surplex' },
   { naam: 'Venduehuis', match: 'venduehuis' },
@@ -663,6 +671,11 @@ function getVeilingCfg() {
             vast: geldigVast(h.vast) ? h.vast : 0, regeling: REGELINGEN[h.regeling] ? h.regeling : 'volledig' });
         }
       });
+      // Nieuwe standaardhuizen (zoals Catawiki) toevoegen aan een eerder bewaarde lijst, tenzij de gebruiker ze zelf heeft verwijderd
+      var gezien = Array.isArray(raw.gezien) ? raw.gezien : OUDE_STD;
+      VEILING_STD.forEach(function(sh) {
+        if (gezien.indexOf(sh.naam) === -1 && !lijst.some(function(h) { return h.naam === sh.naam; })) lijst.push(kopie(sh));
+      });
       cfg.huizen = lijst;
       if (raw.standaard && geldigTarief(raw.standaard.opgeld, raw.standaard.btw)) {
         cfg.standaard = { opgeld: raw.standaard.opgeld, btw: raw.standaard.btw,
@@ -674,6 +687,7 @@ function getVeilingCfg() {
   return cfg;
 }
 function bewaarVeilingCfg(cfg) {
+  cfg.gezien = VEILING_STD.map(function(h) { return h.naam; });
   try { localStorage.setItem('va_veilingen', JSON.stringify(cfg)); } catch (e) { return false; }
   veilingCfg = cfg;
   return true;
@@ -708,7 +722,7 @@ function bronLabel(h) {
     var s = VEILING_STD[i];
     if (s.naam === h.naam) {
       var gelijk = Math.abs(s.opgeld - h.opgeld) < 1e-9 && Math.abs(s.btw - h.btw) < 1e-9 && (h.vast || 0) === s.vast && (h.regeling || 'volledig') === s.regeling;
-      if (gelijk) return s.naam === 'HNVI' ? 'bevestigd' : 'niet geverifieerd';
+      if (gelijk) return BEVESTIGDE_HUIZEN.indexOf(s.naam) !== -1 ? 'bevestigd' : 'niet geverifieerd';
       return 'door jou ingesteld';
     }
   }
@@ -791,7 +805,7 @@ function updateVeilingHint() {
     tekst = 'Veilinghuis niet herkend. De kosten worden van de kavelpagina gelezen; lukt dat niet, dan rekent de app met de standaardwaarde hieronder.'; waarschuw = true;
   } else {
     tekst = (keuze === 'auto' ? 'Herkend: ' : 'Gekozen: ') + '<strong>' + esc(v.naam) + '</strong>';
-    if (o != null && b != null && isFinite(o) && isFinite(b)) tekst += ' &middot; reserve: ' + pctTxt(o) + '% opgeld + ' + pctTxt(b) + '% btw';
+    if (o != null && b != null && isFinite(o) && isFinite(b)) tekst += ' &middot; reserve: ' + pctTxt(o) + '% opgeld + ' + pctTxt(b) + '% btw' + (v.vast ? ' + € ' + bedragTxt(v.vast) + ' vast' : '');
     if (vkHandmatigFlag) tekst += ' (door jou aangepast, gaat voor de kavelpagina)';
     else if (huis && bronLabel(huis) === 'niet geverifieerd') { tekst += ' &middot; startwaarde niet geverifieerd'; waarschuw = true; }
     else if (!huis) { tekst += ' &middot; standaardwaarde'; waarschuw = true; }

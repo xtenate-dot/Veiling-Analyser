@@ -34,9 +34,10 @@ CREATE TABLE IF NOT EXISTS verbruik (
   tijd INTEGER NOT NULL,
   usd REAL NOT NULL DEFAULT 0,
   url TEXT,
-  tokens TEXT   -- JSON: in, cache_schrijf, cache_lees, uit, zoek, ophalen, aanroepen
+  tokens TEXT,  -- JSON: in, cache_schrijf, cache_lees, uit, zoek, ophalen, aanroepen
+  uit_tegoed INTEGER NOT NULL DEFAULT 0  -- 1 = betaald uit welkomsttegoed of losse bundel; telt niet mee voor de maandlimiet
 );
--- Bestaande database: ALTER TABLE verbruik ADD COLUMN tokens TEXT;
+-- Bestaande database: ALTER TABLE verbruik ADD COLUMN tokens TEXT; ALTER TABLE verbruik ADD COLUMN uit_tegoed INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS idx_verbruik_gebruiker ON verbruik(gebruiker_id, tijd);
 CREATE INDEX IF NOT EXISTS idx_verbruik_tijd ON verbruik(tijd);
 

@@ -159,7 +159,7 @@ check('Stap 1 met Haiku, hooguit 1 extra pagina', anthropicBodies[0].model === '
 check('Stap 2 met Sonnet (prijzen zoeken), hooguit 3 pagina\'s en 1 zoekopdracht', anthropicBodies[1].model === 'claude-sonnet-5-5' && JSON.stringify(anthropicBodies[1].tools.map(t => t.max_uses)) === '[3,1]');
 check('Server-sleutel gebruikt, niet zichtbaar voor klant', aanroepen.find(a => a.url.includes('anthropic')).opt.headers['x-api-key'] === 'sk-ant-server' && JSON.stringify(r.data).indexOf('sk-ant') === -1);
 check('Kosten niet naar de klant', r.data.usd === undefined && r.data.prijzen.usd === undefined && r.data.pagina.usd === undefined);
-check('Verbruik: 1 uit tegoed, nog 1 over', r.data.verbruik.gebruikt === 1 && r.data.verbruik.tegoed === 1 && r.data.verbruik.beschikbaar === 1, r.data.verbruik);
+check('Verbruik: 1 uit tegoed (telt niet mee voor de maandlimiet), nog 1 over', r.data.verbruik.gebruikt === 0 && r.data.verbruik.tegoed === 1 && r.data.verbruik.beschikbaar === 1, r.data.verbruik);
 const kosten1 = env.DB._db.prepare('SELECT usd FROM verbruik').get().usd;
 // Pagina met Haiku: 8000×0,10 + 400×0,50; prijzen met Sonnet: 40000×2 + 900×10 per miljoen; + 1 zoekopdracht = $0,100
 check('Kosten per analyse: $0,100 (pagina Haiku, prijzen Sonnet, 1 zoekopdracht)', Math.abs(kosten1 - 0.1) < 1e-9, kosten1);
@@ -361,7 +361,7 @@ let rd = await api('POST', '/api/registreer', { email: 'weg@voorbeeld.nl', wacht
 const tkWeg = rd.data.token;
 await bevestig(tkWeg, 'weg@voorbeeld.nl');
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/900' }, tkWeg);
-check('Voorbereiding: één analyse gedaan', r.status === 200 && r.data.verbruik.gebruikt === 1, r.data && r.data.fout);
+check('Voorbereiding: één analyse gedaan (uit tegoed)', r.status === 200 && r.data.verbruik.gebruikt === 0 && r.data.verbruik.tegoed === 1, r.data && r.data.fout);
 await api('PUT', '/api/kavels', { kavels: [{ id: 9, titel: 'Mijn kavel' }] }, tkWeg);
 r = await api('GET', '/api/mijn-gegevens', null, tkWeg);
 check('Gegevens downloaden: account, analyses met link, kavels', r.status === 200 && r.data.account.email === 'weg@voorbeeld.nl' && r.data.analyses.length === 1 && r.data.analyses[0].link.includes('kavel/900') && r.data.kavels[0].titel === 'Mijn kavel');
@@ -382,7 +382,7 @@ check('Geen e-mailadres meer in de database', !JSON.stringify(db.prepare('SELECT
 r = await api('GET', '/api/account', null, tkWeg);
 check('Oude sessie werkt niet meer', r.status === 401);
 rd = await api('POST', '/api/registreer', { email: 'weg@voorbeeld.nl', wachtwoord: 'geheim123' });
-check('Opnieuw aanmelden kan, maar zonder nieuwe welkomstbundel en met het verbruik van deze maand', rd.status === 201 && rd.data.account.gebruikt === 1 && rd.data.account.tegoed === 0, rd.data.account);
+check('Opnieuw aanmelden kan, maar zonder nieuwe welkomstbundel (de analyse uit tegoed telt niet als maandverbruik)', rd.status === 201 && rd.data.account.gebruikt === 0 && rd.data.account.tegoed === 0, rd.data.account);
 
 // ── 12. Dagelijks opruimen ──
 const { opruimen } = await import('../src/index.js');
@@ -846,6 +846,89 @@ check('Vierde account vanaf hetzelfde adres krijgt geen gratis analyses, en hoor
   check('Echt niets → fout met een stukje van het AI-antwoord voor het logboek', fout && /Ik kon geen advertenties vinden/.test(fout.detail));
   const log = db.prepare("SELECT email FROM pogingen WHERE email LIKE 'foutlog:%' ORDER BY tijd DESC LIMIT 1").get();
   check('Foutlogboek bevat de reden', log && /zoeken: .* \| schatting: /.test(log.email), log && log.email.slice(0, 120));
+}
+
+// ── 14. Ronde 1 (24 dec): maandlimiet alleen voor abonnementsanalyses, atomair reserveren, wildcard-DNS ──
+{
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opt) => { if (String(url).startsWith('https://api.anthropic.com/')) await new Promise(ok => setTimeout(ok, 40)); return origFetch(url, opt); };
+  const bewaarAntw = anthropicAntwoord;
+  const goedAntw = (b) => b.system.startsWith('Je leest veilingkavels')
+    ? { content: [{ type: 'text', text: JSON.stringify(STAP1) }], stop_reason: 'end_turn', usage: { input_tokens: 8000, output_tokens: 400 } }
+    : { content: STAP2_BRONNEN.concat([{ type: 'text', text: JSON.stringify(STAP2) }]), stop_reason: 'end_turn', usage: { input_tokens: 40000, output_tokens: 900 } };
+  const foutAntw = (b) => b.system.startsWith('Je leest veilingkavels')
+    ? { content: [{ type: 'text', text: JSON.stringify(STAP1) }], stop_reason: 'end_turn', usage: { input_tokens: 8000, output_tokens: 400 } }
+    : { content: [{ type: 'text', text: 'geen json' }], stop_reason: 'end_turn', usage: { input_tokens: 40000, output_tokens: 900 } };
+  anthropicAntwoord = goedAntw;
+  const oud = { l: env.LIMIET_REGELMATIG, u: env.MAX_PER_UUR, d: env.DAGBUDGET_USD, w: env.WELKOM_TEGOED };
+  env.MAX_PER_UUR = '100'; env.DAGBUDGET_USD = '100000'; env.LIMIET_REGELMATIG = '3';
+  const dbx = env.DB._db;
+  const maak = async (mail, welkom) => { env.WELKOM_TEGOED = String(welkom); const x = await api('POST', '/api/registreer', { email: mail, wachtwoord: 'geheim123' }); await bevestig(x.data.token, mail); return { tk: x.data.token, id: x.data.account.id }; };
+  const abo = (u, sub) => webhook({ type: 'customer.subscription.created', data: { object: { id: sub, customer: 'cus_' + sub, status: 'active', metadata: { gebruiker_id: String(u.id) }, items: { data: [{ price: { id: 'price_basis' }, current_period_end: 1800000000 }] } } } });
+  const ana = (u, n) => api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/' + n, hergebruik: false }, u.tk);
+  const rijen = (u, tegoed) => dbx.prepare('SELECT COUNT(*) AS n FROM verbruik WHERE gebruiker_id = ? AND uit_tegoed = ?').get(u.id, tegoed).n;
+  const lopend = u => dbx.prepare("SELECT COUNT(*) AS n FROM verbruik WHERE gebruiker_id = ? AND url = '__loopt__'").get(u.id).n;
+
+  // 1. Welkomsttegoed telt niet mee voor de maandlimiet van een abonnement
+  let u = await maak('ronde1a@voorbeeld.nl', 2);
+  await ana(u, 5001); await ana(u, 5002);
+  await abo(u, 'sub_r1a');
+  let ac = (await api('GET', '/api/account', null, u.tk)).data;
+  check('Na 2 analyses uit welkomsttegoed en een abonnement (limiet 3): maandverbruik 0, 3 beschikbaar', ac.plan === 'regelmatig' && ac.gebruikt === 0 && ac.tegoed === 0 && ac.beschikbaar === 3, ac);
+  r = await ana(u, 5003);
+  check('Analyse uit het abonnement: telt mee voor de maand, tegoed ongemoeid', r.status === 200 && r.data.verbruik.gebruikt === 1 && r.data.verbruik.tegoed === 0 && r.data.verbruik.beschikbaar === 2, r.data.verbruik);
+
+  // 2. Losse bundel telt niet mee; eerst het abonnement, dan het tegoed; daarna 402
+  u = await maak('ronde1b@voorbeeld.nl', 0);
+  await abo(u, 'sub_r1b');
+  dbx.prepare('INSERT OR REPLACE INTO tegoed (gebruiker_id, saldo, bijgewerkt) VALUES (?, 2, ?)').run(u.id, Date.now());
+  const st = [];
+  for (let n = 0; n < 6; n++) st.push((await ana(u, 5010 + n)).status);
+  ac = (await api('GET', '/api/account', null, u.tk)).data;
+  check('3 uit abonnement + 2 uit bundel gelukt, de zesde 402; maandverbruik blijft 3', st.join() === '200,200,200,200,200,402' && ac.gebruikt === 3 && ac.tegoed === 0 && rijen(u, 0) === 3 && rijen(u, 1) === 2, { st, gebruikt: ac.gebruikt, tegoed: ac.tegoed });
+
+  // 3. Gelijktijdig: nog 1 over in het abonnement, 8 tegelijk, geen tegoed → precies 1 lukt
+  u = await maak('ronde1c@voorbeeld.nl', 0);
+  await abo(u, 'sub_r1c');
+  for (let i = 0; i < 2; i++) dbx.prepare('INSERT INTO verbruik (gebruiker_id, tijd, usd, url, uit_tegoed) VALUES (?, ?, 0.09, ?, 0)').run(u.id, Date.now(), 'x');
+  const gl = await Promise.all(Array.from({ length: 8 }, (_, i) => ana(u, 5100 + i)));
+  check('8 tegelijk met 1 analyse over: precies één lukt, nooit boven de limiet', gl.filter(x => x.status === 200).length === 1 && rijen(u, 0) === 3 && gl.every(x => [200, 402, 429].includes(x.status)), { st: gl.map(x => x.status), rijen: rijen(u, 0) });
+  check('Geen blijvende "loopt"-regels na afloop', lopend(u) === 0);
+  check('De geslaagde analyse heeft zijn link en kosten gekregen', dbx.prepare("SELECT COUNT(*) AS n FROM verbruik WHERE gebruiker_id = ? AND url LIKE '%kavel/51%' AND usd > 0.05").get(u.id).n === 1);
+
+  // 4. Mislukte analyse geeft de abonnementsanalyse terug; kosten blijven in het dagbudget
+  u = await maak('ronde1d@voorbeeld.nl', 0);
+  await abo(u, 'sub_r1d');
+  anthropicAntwoord = foutAntw;
+  const kostenVoor = dbx.prepare('SELECT COALESCE(SUM(usd),0) AS u FROM verbruik WHERE gebruiker_id = 0').get().u;
+  r = await ana(u, 5200);
+  check('Mislukte analyse: geen maandverbruik, geen blijvende reservering, kosten bij het dagbudget', r.status === 422 && rijen(u, 0) === 0 && lopend(u) === 0 && dbx.prepare('SELECT COALESCE(SUM(usd),0) AS u FROM verbruik WHERE gebruiker_id = 0').get().u > kostenVoor, r.status);
+  anthropicAntwoord = goedAntw;
+  r = await ana(u, 5201);
+  check('Daarna lukt een analyse gewoon (maandverbruik 1)', r.status === 200 && rijen(u, 0) === 1);
+
+  // 5. Verweesde reserveringen (Worker onderbroken) worden opgeruimd; verse blijven staan; downloaden toont ze niet
+  dbx.prepare("INSERT INTO verbruik (gebruiker_id, tijd, usd, url, uit_tegoed) VALUES (?, ?, 0, '__loopt__', 0)").run(u.id, Date.now() - 20 * 60000);
+  dbx.prepare("INSERT INTO verbruik (gebruiker_id, tijd, usd, url, uit_tegoed) VALUES (?, ?, 0, '__loopt__', 0)").run(u.id, Date.now());
+  const dl = await api('GET', '/api/mijn-gegevens', null, u.tk);
+  check('Gegevens downloaden toont geen lopende reserveringen', dl.status === 200 && !JSON.stringify(dl.data).includes('__loopt__') && dl.data.analyses.length === 1, dl.data.analyses);
+  await opruimen(env);
+  check('Opruimen: oude reservering weg, verse blijft', lopend(u) === 1);
+  dbx.prepare("DELETE FROM verbruik WHERE url = '__loopt__'").run();
+
+  // 6. Wildcard-DNS en IP-adressen in de naam worden niet opgehaald
+  u = await maak('ronde1e@voorbeeld.nl', 5);
+  const slecht = ['http://127.0.0.1.nip.io/x', 'https://10.0.0.1.sslip.io/', 'http://localtest.me/', 'http://sub.localtest.me/', 'http://app.lvh.me/', 'http://127-0-0-1.sslip.io/', 'https://x.169.254.169.254.example.com/', 'http://vcap.me/', 'http://foo.traefik.me/', 'http://127.0.0.1/', 'http://[::1]/'];
+  const nummers = [];
+  for (const url of slecht) { const x = await api('POST', '/api/analyse', { url }, u.tk); nummers.push(x.status + ':' + (x.data && x.data.code)); }
+  check('Alle ' + slecht.length + ' risicolinks geweigerd met code "link"', nummers.every(n => n === '400:link'), nummers);
+  const goed = ['https://snip.io/kavel/1', 'https://www.testveiling.nl/kavel/5300', 'https://www.troostwijkauctions.com/l/test-1'];
+  const goedNr = [];
+  for (const url of goed) { const x = await api('POST', '/api/analyse', { url, hergebruik: false }, u.tk); goedNr.push(x.data && x.data.code); }
+  check('Gewone adressen (ook "snip.io") worden niet ten onrechte geweigerd', goedNr.every(c => c !== 'link'), goedNr);
+
+  env.LIMIET_REGELMATIG = oud.l; env.MAX_PER_UUR = oud.u; env.DAGBUDGET_USD = oud.d; env.WELKOM_TEGOED = oud.w;
+  anthropicAntwoord = bewaarAntw; globalThis.fetch = origFetch;
 }
 
 console.log('\n' + (aantal - fouten) + ' van ' + aantal + ' controles OK' + (fouten ? ' — ' + fouten + ' FOUT(EN)' : ''));

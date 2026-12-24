@@ -16,6 +16,7 @@ node tests/app-privacy.test.js uitvoer
 # Foto's en verkoopkosten (elke run met een verse lokale server, zonder extra opties)
 node tests/app-fotos.test.js
 node tests/app-verkoopkosten.test.js
+node tests/app-catawiki.test.js            # Catawiki 9% + € 3 zonder btw, bewaarde lijsten, afronding bod
 # Toegang aanvragen: server met ZONDER_BETALEN=1 MET_EMAIL=1 UITNODIGINGSCODE=test123 EIGENAAR_EMAIL=baas@test.nl
 node tests/app-toegang.test.js
 ```
