@@ -36,7 +36,7 @@ database_id = "17c48dc4-7c06-4fb0-8856-a06ea6b9962f"   # D1 in de EU, aangemaakt
 # Webadres van de app (voor links in e-mails en terug van de betaalpagina)
 APP_URL = "https://veilinganalyser.nl/app"
 # Welke websites de server mogen aanroepen (komma-gescheiden)
-APP_ORIGIN = "https://veilinganalyser.nl,https://www.veilinganalyser.nl,https://veiling-analyser.xtenate.workers.dev,https://xtenate-dot.github.io"
+APP_ORIGIN = "https://veilinganalyser.nl,https://www.veilinganalyser.nl,https://veiling-analyser.xtenate.workers.dev"
 # Welkomstbundel: eenmalig bij een nieuw account, verloopt niet
 WELKOM_TEGOED = "10"
 # Analyses per kalendermaand per abonnement (gratis: geen maandtegoed, alleen de welkomstbundel)

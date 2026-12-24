@@ -57,7 +57,7 @@ FROM verbruik ORDER BY tijd DESC LIMIT 20;
   4k. Echte test zodra de Anthropic-sleutel er is: zo'n twintig kavels van verschillende veilinghuizen en soorten artikelen (klein en groot, kort en lang omschreven, met en zonder foto's uploaden), elke uitkomst met de hand nakijken, echte kosten per analyse meten.
   4l. Onafhankelijke veiligheidscontrole van de server door een aparte controle die het werk niet heeft gemaakt, vóór de livegang.
   4m. Engelse versie van de website (taalkeuze NL/EN), later eventueel de app en Frans. Vertaalde teksten laten nalezen.
-  GitHub Pages-versie blijft voorlopig staan (alleen voor de eigenaar om te testen).
+  De oude GitHub Pages-versie is vervallen: app.html en index.html sturen op een github.io-adres door naar veilinganalyser.nl/app.
   5. De promotiewebsite bouwen volgens het goedgekeurde ontwerp (homepagina, prijzen, veilinggids met alle veilinghuizen uit de app, elk tarief eerst bij de bron gecontroleerd, verhalen), zonder logo's van veilinghuizen en met de vermelding dat er geen samenwerking is.
 
 ---
@@ -167,11 +167,11 @@ npx wrangler deploy
 
 Na `deploy` krijg je een adres zoals `https://veiling-analyser.jouwnaam.workers.dev`. Controleer het door `/api/gezondheid` erachter te openen; je hoort `{"ok":true}` te zien.
 
-Controleer in `wrangler.toml` of `APP_URL` en `APP_ORIGIN` naar je app wijzen. Met GitHub Pages is dat:
+Controleer in `wrangler.toml` of `APP_URL` en `APP_ORIGIN` naar je app wijzen. Bijvoorbeeld:
 
 ```toml
-APP_URL = "https://xtenate-dot.github.io/Veiling-Analyser/app.html"
-APP_ORIGIN = "https://xtenate-dot.github.io"
+APP_URL = "https://veilinganalyser.nl/app"
+APP_ORIGIN = "https://veilinganalyser.nl,https://www.veilinganalyser.nl"
 ```
 
 Zet in het Cloudflare-dashboard het Workers Paid-abonnement aan.
@@ -194,7 +194,7 @@ Doe dit eerst in **testmodus** (schakelaar rechtsboven in het Stripe-dashboard).
 2. **Klantportaal:** zet onder Instellingen → Billing → Klantportaal het portaal aan, zodat klanten zelf kunnen opzeggen, wisselen en hun betaalgegevens bijwerken.
 3. **Webhook:** voeg onder Ontwikkelaars → Webhooks een endpoint toe:
    - adres: `https://veiling-analyser.jouwnaam.workers.dev/api/stripe-webhook`
-   - gebeurtenissen: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created` (terugbetaalde of teruggeboekte bundels gaan dan automatisch van het tegoed af)
+   - gebeurtenissen: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `checkout.session.async_payment_succeeded`, `charge.refunded`, `charge.dispute.created`, `charge.dispute.funds_withdrawn` (terugbetaalde of teruggeboekte bundels gaan dan automatisch van het tegoed af)
    - kopieer de ondertekeningssleutel (begint met `whsec_`).
 4. Zet de geheimen:
 
@@ -209,7 +209,7 @@ npx wrangler secret put STRIPE_WEBHOOK_SECRET    # whsec_...
 5. Pas de getoonde prijzen in `config.js` aan zodat ze gelijk zijn aan Stripe, en de limieten in `wrangler.toml` (`LIMIET_BASIS`, `LIMIET_PRO`). Voer `npx wrangler deploy` opnieuw uit.
 6. Test met kaartnummer `4242 4242 4242 4242`, een datum in de toekomst en een willekeurige CVC. Na betalen moet in de app onder Account het nieuwe abonnement staan.
 
-Werkt alles, herhaal stap 1 tot en met 4 in de live-modus van Stripe (nieuwe prijs-ID's, nieuwe webhook, `sk_live_` sleutel).
+Werkt alles, herhaal stap 1 tot en met 4 in de live-modus van Stripe (nieuwe prijs-ID's, nieuwe webhook, `sk_live_` sleutel). Draai daarna één keer `server/livegang-opschonen.sql`, vóór de eerste echte betaling.
 
 ## Stap 5. E-mail: bevestigingscode en wachtwoord vergeten
 
@@ -246,7 +246,7 @@ Zonder Resend staat de e-mailcontrole uit. Dat is handig om te testen, maar zet 
 
 Turnstile is de gratis, meestal onzichtbare controle van Cloudflare of er een mens aanmeldt.
 
-1. Ga in het Cloudflare-dashboard naar Turnstile en voeg een widget toe voor het domein van je app (bijvoorbeeld `xtenate-dot.github.io`).
+1. Ga in het Cloudflare-dashboard naar Turnstile en voeg een widget toe voor het domein van je app (bijvoorbeeld `veilinganalyser.nl`).
 2. Zet de openbare sitekey in `server/wrangler.toml` bij `TURNSTILE_SITEKEY`, en de geheime sleutel als geheim:
 
 ```bash

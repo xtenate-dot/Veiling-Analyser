@@ -21,10 +21,16 @@ function maakD1() {
       bind: (...a) => stmt(sql, a),
       first: async () => db.prepare(sql).get(...args) ?? null,
       all: async () => ({ results: db.prepare(sql).all(...args) }),
-      run: async () => { const r = db.prepare(sql).run(...args); return { meta: { last_row_id: Number(r.lastInsertRowid), changes: r.changes } }; }
+      _run: () => { if (d1._faal && d1._faal.test(sql)) throw new Error('D1 viel uit (test)'); const r = db.prepare(sql).run(...args); return { meta: { last_row_id: Number(r.lastInsertRowid), changes: r.changes } }; },
+      run: async function () { return this._run(); }
     };
   }
-  return { prepare: (sql) => stmt(sql), batch: async (lijst) => { for (const s of lijst) await s.run(); }, _db: db };
+  // Net als bij D1 is een batch één transactie: alles of niets. _faal = opdrachten die moeten mislukken.
+  const d1 = { _faal: null, prepare: (sql) => stmt(sql), _db: db, batch: async (lijst) => {
+    db.exec('BEGIN');
+    try { const uit = lijst.map(s => s._run()); db.exec('COMMIT'); return uit; } catch (e) { db.exec('ROLLBACK'); throw e; }
+  } };
+  return d1;
 }
 
 // ── Nepdiensten ──
@@ -929,6 +935,153 @@ check('Vierde account vanaf hetzelfde adres krijgt geen gratis analyses, en hoor
 
   env.LIMIET_REGELMATIG = oud.l; env.MAX_PER_UUR = oud.u; env.DAGBUDGET_USD = oud.d; env.WELKOM_TEGOED = oud.w;
   anthropicAntwoord = bewaarAntw; globalThis.fetch = origFetch;
+}
+
+// ── 15. Ronde 2 (24 dec): bundel in één stap, geld terug op abonnementen, live/test, gebruikers gescheiden, HSTS, livegang ──
+{
+  const origFetch = globalThis.fetch, dbx = env.DB._db;
+  const oudW = env.WELKOM_TEGOED, oudE = env.EIGENAAR_EMAIL; env.WELKOM_TEGOED = '2'; env.EIGENAAR_EMAIL = 'baas@test.nl';
+  // Nagebootst Stripe: subs, facturen en de koppeling betaling → factuur
+  const subs = {}, facturen = {}, betalingen = {}; let verwijderd = [], stripeStuk = false;
+  globalThis.fetch = async (url, opt = {}) => {
+    const u = String(url);
+    if (!u.startsWith('https://api.stripe.com/v1/')) return origFetch(url, opt);
+    const x = new URL(u), pad = x.pathname.replace('/v1/', ''), ok = d => new Response(JSON.stringify(d), { status: d ? 200 : 404 });
+    if (stripeStuk) return new Response('{"error":{}}', { status: 500 });
+    if (pad === 'invoice_payments') { const f = x.searchParams.get('payment[type]') === 'payment_intent' && betalingen[x.searchParams.get('payment[payment_intent]')]; return ok({ data: f ? [{ invoice: f }] : [] }); }
+    if (pad.startsWith('invoices/')) return ok(facturen[pad.slice(9)]);
+    if (pad.startsWith('subscriptions/')) { const sb = subs[pad.slice(14)]; if (opt.method === 'DELETE') { verwijderd.push(sb.id); sb.status = 'canceled'; } return ok(sb); }
+    return origFetch(url, opt);
+  };
+  const maak = async mail => { const x = await api('POST', '/api/registreer', { email: mail, wachtwoord: 'geheim123' }); await bevestig(x.data.token, mail); return { tk: x.data.token, id: x.data.account.id }; };
+  const acc = async u => (await api('GET', '/api/account', null, u.tk)).data;
+  const mails = t => aanroepen.filter(a => a.url.includes('resend') && JSON.parse(a.opt.body).to[0] === 'baas@test.nl' && JSON.parse(a.opt.body).subject.includes(t)).length;
+  const saldo = u => dbx.prepare('SELECT saldo FROM tegoed WHERE gebruiker_id = ?').get(u.id).saldo;
+
+  // 15a. Bundel: aankoop en tegoed samen of geen van beide
+  const u = await maak('ronde2a@voorbeeld.nl');
+  const koop = (id, wie = u) => ({ type: 'checkout.session.completed', data: { object: { id, mode: 'payment', payment_status: 'paid', payment_intent: 'pi_' + id, client_reference_id: String(wie.id), metadata: { bundel: 'b25' } } } });
+  const aank = id => dbx.prepare('SELECT COUNT(*) AS n FROM aankopen WHERE stripe_sessie = ?').get(id).n;
+  env.DB._faal = /INSERT INTO tegoed/;
+  r = await webhook(koop('cs_test_a'));
+  check('Uitval tijdens bijschrijven: fout naar Stripe en geen halve aankoop', r.status === 500 && aank('cs_test_a') === 0 && saldo(u) === 2, [r.status, aank('cs_test_a'), saldo(u)]);
+  env.DB._faal = /UPDATE aankopen SET bijgeschreven/;
+  r = await webhook(koop('cs_test_a'));
+  check('Uitval bij de laatste stap: ook het tegoed is teruggedraaid', r.status === 500 && aank('cs_test_a') === 0 && saldo(u) === 2, [r.status, saldo(u)]);
+  env.DB._faal = null;
+  r = await webhook(koop('cs_test_a'));
+  check('Stripe probeert opnieuw: klant krijgt alsnog zijn 16 analyses', r.status === 200 && saldo(u) === 18, saldo(u));
+  await Promise.all([1, 2, 3, 4].map(() => webhook(koop('cs_test_a'))));
+  check('Vier dubbele berichten tegelijk: geen extra tegoed', saldo(u) === 18, saldo(u));
+  await webhook({ type: 'charge.dispute.created', data: { object: { id: 'dp_w', payment_intent: 'pi_cs_test_a', status: 'warning_needs_response' } } });
+  check('Vooronderzoek van de bank op een bundel: tegoed blijft, eigenaar krijgt bericht', saldo(u) === 18 && mails('Vraag van de bank') === 1, saldo(u));
+  await webhook({ type: 'charge.refunded', data: { object: { payment_intent: 'pi_cs_test_a', amount: 400, amount_refunded: 200 } } });
+  check('Bundel half terugbetaald: 8 van de 16 eraf', saldo(u) === 10, saldo(u));
+
+  // 15b. Geld terug op een abonnement
+  const abo = async (wie, n, extra = {}) => {
+    subs['sub_' + n] = Object.assign({ id: 'sub_' + n, customer: 'cus_' + n, status: 'active', latest_invoice: 'in_' + n, metadata: { gebruiker_id: String(wie.id) }, items: { data: [{ price: { id: 'price_basis' }, current_period_end: 1800000000 }] } }, extra);
+    facturen['in_' + n] = { id: 'in_' + n, parent: { type: 'subscription_details', subscription_details: { subscription: 'sub_' + n } } };
+    betalingen['pi_' + n] = 'in_' + n;
+    await webhook({ type: 'checkout.session.completed', data: { object: { mode: 'subscription', subscription: 'sub_' + n, client_reference_id: String(wie.id) } } });
+  };
+  const refund = (pi, terug, extra = {}) => webhook({ type: 'charge.refunded', data: { object: Object.assign({ id: 'ch', payment_intent: pi, amount: 1299, amount_refunded: terug }, extra) } });
+  const b = await maak('ronde2b@voorbeeld.nl');
+  await abo(b, 'r1');
+  check('Uitgangspunt: abonnement actief', (await acc(b)).plan === 'regelmatig');
+  await refund('pi_r1', 500);
+  check('Gedeeltelijke terugbetaling: abonnement blijft, eigenaar krijgt bericht', (await acc(b)).plan === 'regelmatig' && verwijderd.length === 0 && mails('Terugbetaling op een abonnement') === 1);
+  facturen.in_oud = facturen.in_r1; betalingen.pi_oud = 'in_oud';
+  await refund('pi_oud', 1299);
+  check('Oudere factuur terugbetaald: abonnement blijft, eigenaar krijgt bericht', (await acc(b)).plan === 'regelmatig' && verwijderd.length === 0 && mails('Terugbetaling op een abonnement') === 2);
+  stripeStuk = true; r = await refund('pi_r1', 1299); stripeStuk = false;
+  check('Stripe onbereikbaar: foutcode, zodat Stripe het opnieuw probeert', r.status === 502 && (await acc(b)).plan === 'regelmatig', r.status);
+  r = await refund('pi_r1', 1299); let ab = await acc(b);
+  check('Volledige terugbetaling: opgezegd in Stripe en account op gratis', r.status === 200 && ab.plan === 'gratis' && ab.abonnement_status === 'canceled' && verwijderd.join() === 'sub_r1' && mails('Abonnement terugbetaald') === 1, [ab.plan, verwijderd]);
+  await refund('pi_r1', 1299);
+  check('Dubbel bericht: niet nog eens opzeggen of mailen', verwijderd.length === 1 && mails('Abonnement terugbetaald') === 1);
+  await webhook({ type: 'customer.subscription.updated', data: { object: Object.assign({}, subs.sub_r1, { status: 'active' }) } });
+  check('Laat binnengekomen "active"-bericht zet het gestopte abonnement niet weer aan', (await acc(b)).plan === 'gratis');
+  await abo(b, 'r2');
+  check('Klant kan daarna een nieuw abonnement nemen', (await acc(b)).plan === 'regelmatig');
+  await refund('pi_r1', 1299);
+  check('Bericht over het oude abonnement raakt het nieuwe niet', (await acc(b)).plan === 'regelmatig' && verwijderd.length === 1);
+  const geschil = (type, pi, status) => webhook({ type, data: { object: { id: 'dp', payment_intent: pi, status } } });
+  await geschil('charge.dispute.created', 'pi_r2', 'warning_needs_response');
+  check('Vooronderzoek van de bank: abonnement blijft', (await acc(b)).plan === 'regelmatig' && verwijderd.length === 1);
+  await geschil('charge.dispute.funds_withdrawn', 'pi_r2', 'needs_response');
+  check('Vooronderzoek wordt chargeback (geld afgeschreven): opgezegd en op gratis', (await acc(b)).plan === 'gratis' && verwijderd.join() === 'sub_r1,sub_r2');
+  await abo(b, 'r3', { latest_invoice: 'in_nieuwer' });
+  await geschil('charge.dispute.created', 'pi_r3', 'needs_response'); await geschil('charge.dispute.funds_withdrawn', 'pi_r3', 'needs_response');
+  check('Chargeback op een oudere factuur stopt het abonnement ook, met één bericht aan de eigenaar', (await acc(b)).plan === 'gratis' && verwijderd.length === 3 && mails('Chargeback op een abonnement') === 2, mails('Chargeback op een abonnement'));
+  await abo(b, 'r4'); facturen.in_r4 = { id: 'in_r4', subscription: 'sub_r4' };
+  await refund('pi_onbekend', 1299, { invoice: 'in_r4' });
+  check('Oudere Stripe-versie (factuur op de betaling zelf) werkt ook', (await acc(b)).plan === 'gratis' && verwijderd.length === 4);
+  r = await refund('pi_bestaat_niet', 1299);
+  check('Terugbetaling zonder abonnement of bundel: genegeerd', r.status === 200 && verwijderd.length === 4);
+
+  // 15c. Live en test door elkaar
+  const c = await maak('ronde2c@voorbeeld.nl');
+  r = await webhook(Object.assign(koop('cs_live_x', c), { livemode: true }));
+  check('Live-bericht op testomgeving: niet verwerkt, foutcode en bericht aan eigenaar', r.status === 409 && r.data.code === 'stripe_modus' && saldo(c) === 2 && mails('Stripe-sleutel past niet') === 1, r.data);
+  for (const sleutel of ['sk_live_1', 'rk_live_1']) {
+    env.STRIPE_SECRET_KEY = sleutel;
+    r = await webhook(Object.assign(koop('cs_test_x', c), { livemode: false }));
+    check('Testbericht op live (' + sleutel.slice(0, 7) + '): genegeerd', r.status === 200 && r.data.genegeerd === 'testmodus' && saldo(c) === 2 && aank('cs_test_x') === 0);
+  }
+  r = await webhook(koop('cs_test_y', c));
+  check('Bericht zonder livemode op live: genegeerd', r.data.genegeerd === 'testmodus' && saldo(c) === 2);
+  r = await webhook(Object.assign(koop('cs_live_x', c), { livemode: true }));
+  check('Live-bericht op live: verwerkt', r.status === 200 && saldo(c) === 18, saldo(c));
+  env.STRIPE_SECRET_KEY = '';
+  r = await webhook(Object.assign(koop('cs_live_z', c), { livemode: true }));
+  check('Zonder Stripe-sleutel: niet verwerkt en foutcode', r.status === 409 && saldo(c) === 18);
+  env.STRIPE_SECRET_KEY = 'sk_test_1';
+
+  // 15d. Gebruiker B kan niets aan de kavels van gebruiker A
+  const A = await maak('kavels-a@voorbeeld.nl'), B = await maak('kavels-b@voorbeeld.nl');
+  await api('PUT', '/api/kavels', { wijzig: [{ id: 101, titel: 'A eerste' }, { id: 102, titel: 'A tweede' }, { id: 'abc', titel: 'A derde' }] }, A.tk);
+  const vanA = () => JSON.stringify(dbx.prepare('SELECT * FROM kavel_items WHERE gebruiker_id = ? ORDER BY id').all(A.id));
+  const voor = vanA();
+  const pogingen = [
+    ['overschrijven met hetzelfde kavel-id', { wijzig: [{ id: 101, titel: 'GEKAAPT' }, { id: 'abc', titel: 'GEKAAPT' }] }],
+    ['verwijderen op kavel-id', { verwijder: [101, 102, 'abc'] }],
+    ['hele lijst vervangen door een lege', { kavels: [] }],
+    ['hele lijst vervangen door eigen kavels', { kavels: [{ id: 101, titel: 'GEKAAPT' }] }],
+    ['gebruiker_id van A meesturen', { gebruiker_id: A.id, gebruikerId: A.id, wijzig: [{ id: 102, titel: 'GEKAAPT', gebruiker_id: A.id }], verwijder: ['abc'] }]
+  ];
+  for (const [naam, body] of pogingen) {
+    r = await api('PUT', '/api/kavels', body, B.tk);
+    check('B probeert ' + naam + ': kavels van A onveranderd', r.status === 200 && vanA() === voor);
+  }
+  r = await api('PUT', '/api/kavels?gebruiker_id=' + A.id, { verwijder: [101] }, B.tk);
+  check('gebruiker_id in het adres helpt B niet', vanA() === voor);
+  r = await api('PUT', '/api/kavels', { verwijder: [101] });
+  check('Zonder inloggen: 401 en niets gewijzigd', r.status === 401 && vanA() === voor);
+  r = await api('GET', '/api/kavels', null, B.tk);
+  check('B ziet alleen eigen kavels', r.data.kavels.length > 0 && r.data.kavels.every(k => k.titel === 'GEKAAPT'));
+  r = await api('POST', '/api/account-verwijderen', { wachtwoord: 'geheim123' }, B.tk);
+  check('B verwijdert zijn account: kavels van A blijven', r.status === 200 && vanA() === voor);
+  r = await api('GET', '/api/kavels', null, A.tk);
+  check('A leest zijn drie kavels ongewijzigd terug', r.data.kavels.map(k => k.titel).sort().join() === 'A derde,A eerste,A tweede');
+
+  // 15e. HSTS op API-antwoorden, ook bij fouten
+  const hs = [await api('GET', '/api/gezondheid'), await api('GET', '/api/bestaat-niet')].map(x => x.headers.get('strict-transport-security'));
+  check('HSTS-kop op API-antwoorden (ook bij 404)', hs.every(h => h === 'max-age=31536000'), hs);
+
+  // 15f. Opschoonopdracht voor de livegang
+  const d = await maak('ronde2d@voorbeeld.nl'); await abo(d, 'd1'); await webhook(koop('cs_test_d', d));
+  dbx.exec(readFileSync(new URL('../livegang-opschonen.sql', import.meta.url), 'utf8'));
+  const over = dbx.prepare("SELECT COUNT(*) AS n FROM gebruikers WHERE plan <> 'gratis' OR stripe_klant IS NOT NULL OR stripe_abonnement IS NOT NULL").get().n;
+  check('Opschonen: geen sandbox-klanten meer, testbundel eraf, welkomsttegoed blijft', over === 0 && saldo(d) === 2 && aank('cs_test_d') === 0, [over, saldo(d)]);
+  check('Opschonen: echte (live) aankoop en het tegoed daarvan blijven', aank('cs_live_x') === 1 && saldo(c) === 18);
+  dbx.exec(readFileSync(new URL('../livegang-opschonen.sql', import.meta.url), 'utf8'));
+  check('Opschonen nog een keer: tegoed verandert niet', saldo(d) === 2 && saldo(u) === 2, [saldo(d), saldo(u)]);
+  r = await api('POST', '/api/afrekenen', { plan: 'regelmatig' }, d.tk);
+  const vd = new URLSearchParams(aanroepen.filter(a => a.url.includes('checkout/sessions')).pop().opt.body);
+  check('Na opschonen rekent een testaccount af als nieuwe klant', r.status === 200 && !vd.get('customer') && vd.get('customer_email') === 'ronde2d@voorbeeld.nl');
+
+  env.WELKOM_TEGOED = oudW; env.EIGENAAR_EMAIL = oudE; globalThis.fetch = origFetch;
 }
 
 console.log('\n' + (aantal - fouten) + ' van ' + aantal + ' controles OK' + (fouten ? ' — ' + fouten + ' FOUT(EN)' : ''));

@@ -35,6 +35,8 @@ for (const f of htmlBestanden(doel)) {
 // Beveiligingskoppen voor alle pagina's
 writeFileSync(join(doel, '_headers'), [
   '/*',
+  // Browser gebruikt een jaar lang alleen https. Bewust zonder includeSubDomains en preload: die zijn lastig terug te draaien.
+  '  Strict-Transport-Security: max-age=31536000',
   '  X-Content-Type-Options: nosniff',
   '  Referrer-Policy: no-referrer',
   '  X-Frame-Options: DENY',

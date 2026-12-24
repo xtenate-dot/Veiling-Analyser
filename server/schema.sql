@@ -100,7 +100,8 @@ CREATE TABLE IF NOT EXISTS aankopen (
   gebruiker_id INTEGER NOT NULL,
   bundel TEXT NOT NULL,
   analyses INTEGER NOT NULL,
-  tijd INTEGER NOT NULL
+  tijd INTEGER NOT NULL,
+  bijgeschreven INTEGER NOT NULL DEFAULT 1  -- 0 = tegoed nog niet bijgeschreven (alleen binnen de transactie); de server voegt betaling en teruggeboekt zelf toe
 );
 CREATE INDEX IF NOT EXISTS idx_aankopen_tijd ON aankopen(tijd);
 

@@ -548,6 +548,8 @@ export function zorgVoorSchema(env) {
     await kolomErbij('ALTER TABLE aankopen ADD COLUMN teruggeboekt INTEGER NOT NULL DEFAULT 0');
     await kolomErbij('ALTER TABLE gebruikers ADD COLUMN abonnement_stopt INTEGER NOT NULL DEFAULT 0');
     await kolomErbij('ALTER TABLE verbruik ADD COLUMN uit_tegoed INTEGER NOT NULL DEFAULT 0');
+    // 1 = tegoed is bijgeschreven; aankopen van vóór deze kolom zijn dat al
+    await kolomErbij('ALTER TABLE aankopen ADD COLUMN bijgeschreven INTEGER NOT NULL DEFAULT 1');
     await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_aankopen_betaling ON aankopen(betaling)').run();
     const nieuweKolom = await kolomErbij('ALTER TABLE kavel_items ADD COLUMN sluit INTEGER');
     await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_kavel_sluit ON kavel_items(sluit)').run();
@@ -1234,9 +1236,77 @@ async function verwerkAbonnement(env, sub, gebruikerId, nieuw) {
   const stopt = (sub.cancel_at_period_end || sub.cancel_at) && actief ? 1 : 0;
   const q = nieuw && gebruikerId
     ? env.DB.prepare('UPDATE gebruikers SET plan = ?, stripe_klant = ?, stripe_abonnement = ?, abonnement_status = ?, periode_einde = ?, abonnement_stopt = ? WHERE id = ?').bind(plan, sub.customer, sub.id, sub.status, einde, stopt, gebruikerId)
-    : env.DB.prepare('UPDATE gebruikers SET plan = ?, stripe_abonnement = ?, abonnement_status = ?, periode_einde = ?, abonnement_stopt = ? WHERE (id = ? OR stripe_klant = ?) AND (stripe_abonnement IS NULL OR stripe_abonnement = ?)')
-        .bind(plan, sub.id, sub.status, einde, stopt, gebruikerId || 0, sub.customer || '', sub.id);
+    // Stripe garandeert geen volgorde: een laat 'active'-bericht mag een al gestopt abonnement niet weer aanzetten
+    : env.DB.prepare("UPDATE gebruikers SET plan = ?, stripe_abonnement = ?, abonnement_status = ?, periode_einde = ?, abonnement_stopt = ? WHERE (id = ? OR stripe_klant = ?) AND (stripe_abonnement IS NULL OR stripe_abonnement = ?) AND NOT (stripe_abonnement = ? AND COALESCE(abonnement_status, '') = 'canceled' AND ? <> 'canceled')")
+        .bind(plan, sub.id, sub.status, einde, stopt, gebruikerId || 0, sub.customer || '', sub.id, sub.id, sub.status);
   await q.run();
+}
+// Hoort de Stripe-sleutel bij live of bij test? null = sleutel ontbreekt of is onbekend
+function stripeIsLive(env) {
+  const m = /^(?:sk|rk)_(live|test)_/.exec(String(env.STRIPE_SECRET_KEY || '').trim());
+  return m ? m[1] === 'live' : null;
+}
+// Schrijft een betaalde bundel bij. Eén batch = één transactie in D1: aankoop én tegoed, of geen van beide.
+// Stuurt Stripe hetzelfde bericht nog eens, dan staat bijgeschreven al op 1 en gebeurt er niets.
+async function bundelBijschrijven(env, sessie, gebruikerId, naam, analyses, betaling) {
+  const nu = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR IGNORE INTO aankopen (stripe_sessie, gebruiker_id, bundel, analyses, tijd, betaling, bijgeschreven) VALUES (?, ?, ?, ?, ?, ?, 0)').bind(sessie, gebruikerId, naam, analyses, nu, betaling),
+    env.DB.prepare('INSERT INTO tegoed (gebruiker_id, saldo, bijgewerkt) SELECT gebruiker_id, analyses, ? FROM aankopen WHERE stripe_sessie = ? AND bijgeschreven = 0 ON CONFLICT(gebruiker_id) DO UPDATE SET saldo = saldo + excluded.saldo, bijgewerkt = excluded.bijgewerkt').bind(nu, sessie),
+    env.DB.prepare('UPDATE aankopen SET bijgeschreven = 1 WHERE stripe_sessie = ? AND bijgeschreven = 0').bind(sessie)
+  ]);
+}
+// Zoekt bij een betaling de factuur en het abonnement. null = de betaling hoort niet bij een abonnement.
+async function abonnementVanBetaling(env, o) {
+  // Sinds Stripe-versie 2025-03-31 staat de factuur niet meer op de betaling zelf, maar in invoice_payments
+  let factuurId = o.invoice ? (o.invoice.id || o.invoice) : null;
+  if (!factuurId) {
+    const lijst = await stripe(env, 'GET', 'invoice_payments?' + new URLSearchParams({ 'payment[type]': 'payment_intent', 'payment[payment_intent]': String(o.payment_intent), limit: '1' }));
+    const ip = lijst.data && lijst.data[0];
+    factuurId = ip && ip.invoice ? (ip.invoice.id || ip.invoice) : null;
+  }
+  if (!factuurId) return null;
+  const f = await stripe(env, 'GET', 'invoices/' + encodeURIComponent(factuurId));
+  const s = (f.parent && f.parent.subscription_details && f.parent.subscription_details.subscription) || f.subscription;
+  if (!s) return null;
+  return { factuurId, sub: await stripe(env, 'GET', 'subscriptions/' + encodeURIComponent(s.id || s)) };
+}
+// Geld terug naar de klant (terugbetaling of chargeback).
+// Bundel: de analyses gaan er weer af. Abonnement: bij een volledige terugbetaling van de laatste factuur of een
+// chargeback stopt het abonnement, ook in Stripe, anders wordt de klant volgende maand gewoon weer belast.
+// Gaat een aanroep naar Stripe mis, dan geeft dit een fout en probeert Stripe het bericht later opnieuw.
+async function geldTerug(env, type, o) {
+  const pi = String(o.payment_intent), geschil = type !== 'charge.refunded';
+  // Vooronderzoek van de bank: er is nog geen geld teruggehaald
+  if (geschil && /^warning_/.test(String(o.status || ''))) {
+    await meldEigenaar(env, 'vooronderzoek:' + pi, 'Vraag van de bank over een betaling', 'De bank van een klant heeft een vraag over betaling ' + pi + '. Dit is nog geen chargeback en er is niets gewijzigd. Reageer op tijd in Stripe, onder Geschillen.');
+    return;
+  }
+  const deel = !geschil && o.amount > 0 ? Math.min(1, (o.amount_refunded || 0) / o.amount) : 1;
+  const a = await env.DB.prepare('SELECT stripe_sessie, gebruiker_id, analyses, teruggeboekt FROM aankopen WHERE betaling = ?').bind(pi).first();
+  if (a) {
+    // Alleen wat nog niet gebruikt is gaat eraf; de voorwaarde op teruggeboekt voorkomt dubbel afboeken bij gelijktijdige berichten
+    const was = a.teruggeboekt || 0, wordt = Math.round(a.analyses * deel);
+    if (wordt > was) {
+      await env.DB.batch([
+        env.DB.prepare('UPDATE tegoed SET saldo = MAX(0, saldo - ?), bijgewerkt = ? WHERE gebruiker_id = ? AND (SELECT teruggeboekt FROM aankopen WHERE stripe_sessie = ?) = ?').bind(wordt - was, Date.now(), a.gebruiker_id, a.stripe_sessie, was),
+        env.DB.prepare('UPDATE aankopen SET teruggeboekt = ? WHERE stripe_sessie = ? AND teruggeboekt = ?').bind(wordt, a.stripe_sessie, was)
+      ]);
+      if (geschil) await meldEigenaar(env, 'chargeback:' + pi, 'Terugboeking van een bundel', 'Een klant heeft een betaling voor een bundel laten terugboeken (' + (wordt - was) + ' analyses ingetrokken). Bekijk het in Stripe.');
+    }
+    return;
+  }
+  const gevonden = await abonnementVanBetaling(env, o);
+  if (!gevonden) return;
+  let sub = gevonden.sub;
+  const laatste = sub.latest_invoice ? (sub.latest_invoice.id || sub.latest_invoice) : null;
+  if (!geschil && (deel < 1 || laatste !== gevonden.factuurId)) {
+    if (sub.status !== 'canceled') await meldEigenaar(env, 'terugbetaling:' + pi, 'Terugbetaling op een abonnement', (deel < 1 ? 'Een abonnementsbetaling is gedeeltelijk terugbetaald' : 'Een oudere abonnementsfactuur is terugbetaald') + ' (abonnement ' + sub.id + '). Het abonnement loopt gewoon door. Moet het stoppen, bijvoorbeeld omdat de klant zich binnen 14 dagen bedenkt? Zeg het dan zelf op in Stripe.');
+    return;
+  }
+  if (sub.status !== 'canceled' && sub.status !== 'incomplete_expired') sub = await stripe(env, 'DELETE', 'subscriptions/' + encodeURIComponent(sub.id));
+  await verwerkAbonnement(env, sub, Number(sub.metadata && sub.metadata.gebruiker_id) || null, false);
+  await meldEigenaar(env, (geschil ? 'chargeback:' : 'abo-gestopt:') + pi, geschil ? 'Chargeback op een abonnement' : 'Abonnement terugbetaald', (geschil ? 'Een klant heeft een abonnementsbetaling laten terugboeken' : 'Een abonnementsbetaling is volledig terugbetaald') + '. Abonnement ' + sub.id + ' is opgezegd in Stripe en het account staat op gratis.');
 }
 async function stripeWebhook(request, env) {
   const ruw = await request.text();
@@ -1250,31 +1320,23 @@ async function stripeWebhook(request, env) {
   const verwacht = await hmacHex(env.STRIPE_WEBHOOK_SECRET, t + '.' + ruw);
   if (!(delen.v1 || []).some(v => gelijk(v, verwacht))) throw new Fout(400, 'handtekening', 'Ongeldige handtekening.');
   const ev = JSON.parse(ruw);
+  const live = stripeIsLive(env), evLive = ev.livemode === true;
+  if (live === true && !evLive) { console.log('Stripe-testbericht genegeerd op live', ev.id, ev.type); return json({ ontvangen: true, genegeerd: 'testmodus' }); }
+  if (live === null || live !== evLive) {
+    // Een echt bericht op een testomgeving: niet verwerken, maar ook niet stil weggooien. Door de foutcode probeert Stripe het later opnieuw.
+    await meldEigenaar(env, 'stripe_modus', 'Stripe-sleutel past niet bij de webhook', 'Er kwam een ' + (evLive ? 'LIVE' : 'test') + '-bericht van Stripe binnen (' + ev.type + '), maar STRIPE_SECRET_KEY is ' + (live === null ? 'niet ingesteld of onbekend' : 'een testsleutel') + '. Het bericht is niet verwerkt. Zet STRIPE_SECRET_KEY en STRIPE_WEBHOOK_SECRET uit dezelfde Stripe-modus in Cloudflare; Stripe stuurt het bericht daarna opnieuw.');
+    throw new Fout(409, 'stripe_modus', 'Live- en testmodus komen niet overeen.');
+  }
   const o = ev.data && ev.data.object;
   const afgerond = ev.type === 'checkout.session.completed' || ev.type === 'checkout.session.async_payment_succeeded';
   if (afgerond && o.mode === 'payment' && o.metadata && o.metadata.bundel) {
     const bundel = bundels(env)[o.metadata.bundel];
     const id = Number(o.client_reference_id || o.metadata.gebruiker_id) || 0;
     if (bundel && id > 0 && o.payment_status === 'paid') {
-      // INSERT OR IGNORE: Stripe kan dezelfde webhook vaker sturen; dan maar één keer bijschrijven
-      const r = await env.DB.prepare('INSERT OR IGNORE INTO aankopen (stripe_sessie, gebruiker_id, bundel, analyses, tijd, betaling) VALUES (?, ?, ?, ?, ?, ?)')
-        .bind(String(o.id), id, o.metadata.bundel, bundel.analyses, Date.now(), o.payment_intent ? String(o.payment_intent) : null).run();
-      if (r.meta && r.meta.changes) await tegoedErbij(env, id, bundel.analyses);
+      await bundelBijschrijven(env, String(o.id), id, o.metadata.bundel, bundel.analyses, o.payment_intent ? String(o.payment_intent) : null);
     }
-  } else if ((ev.type === 'charge.refunded' || ev.type === 'charge.dispute.created') && o.payment_intent) {
-    // Bundel terugbetaald of teruggeboekt: de analyses gaan er weer af (alleen wat nog niet gebruikt is)
-    const a = await env.DB.prepare('SELECT stripe_sessie, gebruiker_id, analyses, teruggeboekt FROM aankopen WHERE betaling = ?').bind(String(o.payment_intent)).first();
-    if (a) {
-      const deel = ev.type === 'charge.refunded' && o.amount > 0 ? Math.min(1, (o.amount_refunded || 0) / o.amount) : 1;
-      const terug = Math.max(0, Math.round(a.analyses * deel) - (a.teruggeboekt || 0));
-      if (terug > 0) {
-        await env.DB.batch([
-          env.DB.prepare('UPDATE aankopen SET teruggeboekt = teruggeboekt + ? WHERE stripe_sessie = ?').bind(terug, a.stripe_sessie),
-          env.DB.prepare('UPDATE tegoed SET saldo = MAX(0, saldo - ?), bijgewerkt = ? WHERE gebruiker_id = ?').bind(terug, Date.now(), a.gebruiker_id)
-        ]);
-        if (ev.type === 'charge.dispute.created') await meldEigenaar(env, 'chargeback', 'Terugboeking van een bundel', 'Een klant heeft een betaling voor een bundel laten terugboeken (' + terug + ' analyses ingetrokken). Bekijk het in Stripe.');
-      }
-    }
+  } else if (['charge.refunded', 'charge.dispute.created', 'charge.dispute.funds_withdrawn'].includes(ev.type) && o.payment_intent) {
+    await geldTerug(env, ev.type, o);
   } else if (afgerond && o.mode === 'subscription' && o.subscription) {
     const sub = await stripe(env, 'GET', 'subscriptions/' + o.subscription);
     await verwerkAbonnement(env, sub, Number(o.client_reference_id) || null, true);
@@ -1322,7 +1384,8 @@ const ROUTES = {
 };
 
 export async function verwerk(request, env) {
-  const cors = corsHeaders(request, env);
+  // HSTS ook op API-antwoorden; voor de pagina's zelf staat hij in _headers (kopieer-app.mjs)
+  const cors = Object.assign({ 'Strict-Transport-Security': 'max-age=31536000' }, corsHeaders(request, env));
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
   const pad = new URL(request.url).pathname.replace(/\/+$/, '');
   const agendaPad = request.method === 'GET' && pad.match(/^\/api\/agenda\/([^/]+)\.ics$/);

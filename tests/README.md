@@ -17,6 +17,7 @@ node tests/app-privacy.test.js uitvoer
 node tests/app-fotos.test.js
 node tests/app-verkoopkosten.test.js
 node tests/app-catawiki.test.js            # Catawiki 9% + € 3 zonder btw, bewaarde lijsten, afronding bod
+node tests/oude-pages.test.js              # oude GitHub Pages-adres stuurt door naar veilinganalyser.nl/app
 # Toegang aanvragen: server met ZONDER_BETALEN=1 MET_EMAIL=1 UITNODIGINGSCODE=test123 EIGENAAR_EMAIL=baas@test.nl
 node tests/app-toegang.test.js
 ```
