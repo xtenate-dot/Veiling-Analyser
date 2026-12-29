@@ -46,14 +46,14 @@ LIMIET_REGELMATIG = "60"
 LIMIET_HANDELAAR = "150"
 LIMIET_HANDELAAR_PLUS = "380"
 # Stripe-prijs-ID's (geen geheimen). Staan hier, omdat gewone variabelen die alleen in het Cloudflare-dashboard
-# staan bij elke deploy worden gewist. Nu: SANDBOX-prijzen (20 dec 2026). Bij live gaan vervang je ze door de live-ID's.
+# staan bij elke deploy worden gewist. Dit zijn de LIVE-prijzen (29 dec 2026); ze werken alleen met een sk_live_-sleutel.
 # STRIPE_SECRET_KEY en STRIPE_WEBHOOK_SECRET zijn wel geheim en blijven in Cloudflare staan.
-STRIPE_PRICE_AF_EN_TOE = "price_1UopcDDTk1bCoZsapxo2hPU8"
-STRIPE_PRICE_REGELMATIG = "price_1UopchDTk1bCoZsa5JwanMHW"
-STRIPE_PRICE_HANDELAAR = "price_1Uopd6DTk1bCoZsaUZLwTpZW"
-STRIPE_PRICE_HANDELAAR_PLUS = "price_1UopdQDTk1bCoZsaETlToAiF"
-STRIPE_PRICE_BUNDEL_25 = "price_1UopdsDTk1bCoZsaTp742qoa"
-STRIPE_PRICE_BUNDEL_60 = "price_1UopeFDTk1bCoZsaKSd6lc5n"
+STRIPE_PRICE_AF_EN_TOE = "price_1Us69AReNDsX8hNrcOTt0NIn"
+STRIPE_PRICE_REGELMATIG = "price_1Us68AReNDsX8hNr64Ygo5iS"
+STRIPE_PRICE_HANDELAAR = "price_1Us67KReNDsX8hNrb92O7Izb"
+STRIPE_PRICE_HANDELAAR_PLUS = "price_1Us668ReNDsX8hNrZzMhhq9y"
+STRIPE_PRICE_BUNDEL_25 = "price_1Us65CReNDsX8hNrjz8qdxgi"
+STRIPE_PRICE_BUNDEL_60 = "price_1Us63nReNDsX8hNr2LiHPWwX"
 # Veiligheidsplafond voor AI-kosten per 24 uur, voor alle klanten samen:
 # DAGBUDGET_USD plus DAGBUDGET_PER_KLANT_USD voor elke betalende klant (abonnement of bundel in de afgelopen 30 dagen)
 DAGBUDGET_USD = "10"
