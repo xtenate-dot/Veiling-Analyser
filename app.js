@@ -556,6 +556,11 @@ function prijsDatumTxt(pr) {
 }
 // Hele euro's naar beneden; de kleine marge voorkomt dat 99,99999999999999 (rekenfout) als € 99 telt terwijl het € 100 is
 function afrondBod(x) { return Math.floor(x + 1e-9); }
+// Startbedrag van een kavel waarop nog niemand heeft geboden; je kunt er niet lager op bieden
+function openingsbodVan(k) {
+  var o = k && k.pagina && k.pagina.openingsbod;
+  return typeof o === 'number' && o > 0 ? o : null;
+}
 // Rekent kosten, maximaal bod en advies door. Alle bedragen komen hier vandaan, niet van het AI-model.
 function herberekenKosten(k) {
   var t = tariefVan(k);
@@ -571,6 +576,13 @@ function herberekenKosten(k) {
     k.adviesReden = waarderingOnvoldoende(k) ? 'De waardering is onvoldoende betrouwbaar (' + k.prijzen.betrouwbaarheid.reden + ') Controleer het product hieronder, of vul zelf de verkoopprijs in onder Prijzen controleren.' : k.maxBod == null ? 'Vul het bod in voor de margeberekening.'
       : k.maxBod > 0 ? 'Bied maximaal ' + fmt(k.maxBod) + ' voor ' + pctTxt(doel * 100) + '% marge (break-even bij ' + fmt(k.breakEvenBod) + ').'
       : 'Zelfs bij een heel laag bod blijft er na kosten te weinig marge over.';
+    // Begint het bieden al boven het maximum, dan geldt dezelfde grens voor Skip als bij een echt bod
+    var op = openingsbodVan(k);
+    if (op && gem && k.maxBod != null && op > k.maxBod && !partijOnbetrouwbaar(k)) {
+      var om = gem - berekenKosten(op, t).totaal - vkst, opct = om / gem * 100;
+      if ((om < -50 || opct < -10) && !(!k.controle && k.prijzen && k.prijzen.live === false)) { k.advies = 'skip'; k.roi = Math.round(Math.max(8, 50 + opct / 2)); }
+      k.adviesReden = 'Het bieden begint bij ' + fmt(op) + ', boven je maximale bod van ' + fmt(k.maxBod) + ' (break-even bij ' + fmt(k.breakEvenBod) + ').';
+    }
     return;
   }
   var kk = berekenKosten(bod, t);
@@ -1143,7 +1155,7 @@ function bouwKavel(res, inv) {
     ebay_gemiddeld: prijzen.ebay ? prijzen.ebay.gemiddeld : null,
     nieuwprijs: prijzen.nieuwprijs, prijzen: prijzen, live: prijzen.live,
     pagina: pagina ? { titel: pagina.titel, staat: pagina.staat, staat_toelichting: pagina.staat_toelichting, aantal_stuks: pagina.aantal_stuks,
-      aantal_biedingen: pagina.aantal_biedingen, sluit: pagina.sluit, sluit_iso: pagina.sluit_iso, veiling_naam: pagina.veiling_naam || null, locatie: pagina.locatie, opmerkingen: pagina.opmerkingen, foto: pagina.foto || null,
+      aantal_biedingen: pagina.aantal_biedingen, openingsbod: pagina.openingsbod || null, sluit: pagina.sluit, sluit_iso: pagina.sluit_iso, veiling_naam: pagina.veiling_naam || null, locatie: pagina.locatie, opmerkingen: pagina.opmerkingen, foto: pagina.foto || null,
       voertuig: !!pagina.voertuig, kenteken: pagina.kenteken || null, kilometerstand: pagina.kilometerstand || null, bouwjaar: pagina.bouwjaar || null, rdw: pagina.rdw || null } : null,
     zoekterm: (pagina && pagina.zoekterm) || null,
     herkenning: res.herkenning || null,
@@ -1305,6 +1317,10 @@ function adviesRedenen(d) {
     }
   } else if (!k) {
     r.push(['warn', 'Er is nog geen bod bekend, dus de marge kan niet worden berekend.']);
+    var op = openingsbodVan(d);
+    if (op && d.maxBod != null) r.push(op > d.maxBod
+      ? ['bad', 'Het openingsbod is ' + fmt(op) + '. Dat is hoger dan het maximale bod van ' + fmt(d.maxBod) + ', dus je kunt hier niet bieden met ' + pctTxt(doel) + '% marge.']
+      : ['ok', 'Het openingsbod is ' + fmt(op) + ', niet hoger dan het maximale bod van ' + fmt(d.maxBod) + '.']);
   }
   if (d.maxBod != null) {
     r.push(['info', d.maxBod > 0
@@ -1705,7 +1721,7 @@ function toonAnalyseResultaat(d, behoudScroll) {
     h += '<table class="ctable"><tbody>' + kostenRijen(d.kosten) + '</tbody></table>';
     h += '<div class="note">' + ic('alert') + '<span>' + (ond ? 'Verkoopprijs en marge worden pas getoond nadat je onder Prijzen controleren de opbrengst per stuk hebt ingevuld.' : 'Er is geen verkoopprijs bekend, dus de marge kan niet worden berekend.') + '</span></div>';
   } else {
-    h += '<div class="empty small" style="border-style:solid"><h3>Nog geen bod bekend</h3><p>Vul een bod in om de totale kosten en de marge te zien.' + (d.maxBod > 0 ? ' Bied maximaal ' + fmt(d.maxBod) + ' voor ' + pctTxt(doelPct()) + '% marge.' : '') + '</p>' +
+    h += '<div class="empty small" style="border-style:solid"><h3>Nog geen bod bekend</h3><p>Vul een bod in om de totale kosten en de marge te zien.' + (openingsbodVan(d) ? ' Het openingsbod is ' + fmt(openingsbodVan(d)) + '.' : '') + (d.maxBod > 0 ? ' Bied maximaal ' + fmt(d.maxBod) + ' voor ' + pctTxt(doelPct()) + '% marge.' : '') + '</p>' +
          (idx >= 0 ? '<button class="btn btn-primary" onclick="wijzigBod(kIdx(\'' + d.id + '\'))">Bod invullen</button>' : '') + '</div>';
   }
   if (!ond) h += biedLadderHtml(d, idx);
@@ -1889,7 +1905,7 @@ function maakKavelKaart(k, i, opts) {
     var w = winstVan(k);
     h += '<div><div class="fig-l">Winst</div><div class="fig-v' + (w > 0 ? ' verkocht' : '') + '">' + (w != null ? fmtS(w) : 'Nog niet verkocht') + '</div></div>';
   } else {
-    h += '<div><div class="fig-l">' + (k.eigen_bod ? 'Mijn bod' : 'Huidig bod') + '</div><div class="fig-v">' + (k.huidig_bod ? fmt(k.huidig_bod) : '-') + '</div></div>';
+    h += '<div><div class="fig-l">' + (k.eigen_bod ? 'Mijn bod' : !k.huidig_bod && openingsbodVan(k) ? 'Openingsbod' : 'Huidig bod') + '</div><div class="fig-v">' + (k.huidig_bod ? fmt(k.huidig_bod) : openingsbodVan(k) ? fmt(openingsbodVan(k)) : '-') + '</div></div>';
     h += '<div><div class="fig-l">Totale kosten</div><div class="fig-v">' + (k.kosten ? fmt(k.kosten.totaal) : '-') + '</div></div>';
     h += '<div><div class="fig-l">Bied maximaal</div><div class="fig-v">' + (ond || k.maxBod == null ? '-' : k.maxBod > 0 ? fmt(k.maxBod) : 'Niet') + '</div></div>';
   }
