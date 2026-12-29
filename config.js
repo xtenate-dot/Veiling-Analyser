@@ -8,7 +8,7 @@
 window.VA_CONFIG = {
   api: (function() {
     var h = location.hostname;
-    return /(^|\.)veilinganalyser\.nl$/.test(h) || h === 'veiling-analyser.xtenate.workers.dev' ? location.origin : '';
+    return /(^|\.)veilinganalyser\.nl$/.test(h) || h === 'veiling-analyser.xtenate.workers.dev' || h === 'veiling-analyser-test.xtenate.workers.dev' ? location.origin : '';
   })(),
   prijzen: {
     af_en_toe: '€ 4,99 per maand', regelmatig: '€ 12,99 per maand', handelaar: '€ 29,99 per maand', handelaar_plus: '€ 69,99 per maand',

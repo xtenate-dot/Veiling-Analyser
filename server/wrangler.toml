@@ -1,14 +1,12 @@
+# ALLEEN VOOR DE TELEFOONTEST: aparte Worker met eigen database, zonder Stripe en e-mail. Nooit samenvoegen met fase3 of live.
 # Veiling Analyser – Cloudflare Worker
 # Zie SETUP.md in de hoofdmap voor de stappen.
-name = "veiling-analyser"
+name = "veiling-analyser-test"
+workers_dev = true
 main = "src/index.js"
 compatibility_date = "2026-10-01"
 
 # Eigen domein: Cloudflare maakt de DNS-records en het certificaat zelf aan
-routes = [
-  { pattern = "veilinganalyser.nl", custom_domain = true },
-  { pattern = "www.veilinganalyser.nl", custom_domain = true }
-]
 
 # De Worker serveert ook de app zelf (HTML, CSS, JS), zodat app en server op één adres staan.
 # Bij elke deploy kopieert kopieer-app.mjs de app-bestanden naar public/.
@@ -24,19 +22,17 @@ directory = "public"
 [observability]
 enabled = true
 
-[triggers]
-crons = ["23 3 * * *", "*/5 * * * *"]  # nacht: opruimen; elke 5 minuten: meldingen voor kavels die bijna sluiten
 
 [[d1_databases]]
 binding = "DB"
-database_name = "veiling-analyser"
-database_id = "17c48dc4-7c06-4fb0-8856-a06ea6b9962f"   # D1 in de EU, aangemaakt 28 okt 2026
+database_name = "veiling-analyser-test"
+database_id = "4aab9c0a-4500-4372-8b02-52bedc131732"
 
 [vars]
 # Webadres van de app (voor links in e-mails en terug van de betaalpagina)
-APP_URL = "https://veilinganalyser.nl/app"
+APP_URL = "https://veiling-analyser-test.xtenate.workers.dev/app"
 # Welke websites de server mogen aanroepen (komma-gescheiden)
-APP_ORIGIN = "https://veilinganalyser.nl,https://www.veilinganalyser.nl,https://veiling-analyser.xtenate.workers.dev"
+APP_ORIGIN = "https://veiling-analyser-test.xtenate.workers.dev"
 # Welkomstbundel: eenmalig bij een nieuw account, verloopt niet
 WELKOM_TEGOED = "10"
 # Analyses per kalendermaand per abonnement (gratis: geen maandtegoed, alleen de welkomstbundel)
@@ -48,21 +44,14 @@ LIMIET_HANDELAAR_PLUS = "380"
 # Stripe-prijs-ID's (geen geheimen). Staan hier, omdat gewone variabelen die alleen in het Cloudflare-dashboard
 # staan bij elke deploy worden gewist. Nu: SANDBOX-prijzen (20 dec 2026). Bij live gaan vervang je ze door de live-ID's.
 # STRIPE_SECRET_KEY en STRIPE_WEBHOOK_SECRET zijn wel geheim en blijven in Cloudflare staan.
-STRIPE_PRICE_AF_EN_TOE = "price_1UopcDDTk1bCoZsapxo2hPU8"
-STRIPE_PRICE_REGELMATIG = "price_1UopchDTk1bCoZsa5JwanMHW"
-STRIPE_PRICE_HANDELAAR = "price_1Uopd6DTk1bCoZsaUZLwTpZW"
-STRIPE_PRICE_HANDELAAR_PLUS = "price_1UopdQDTk1bCoZsaETlToAiF"
-STRIPE_PRICE_BUNDEL_25 = "price_1UopdsDTk1bCoZsaTp742qoa"
-STRIPE_PRICE_BUNDEL_60 = "price_1UopeFDTk1bCoZsaKSd6lc5n"
 # Veiligheidsplafond voor AI-kosten per 24 uur, voor alle klanten samen:
 # DAGBUDGET_USD plus DAGBUDGET_PER_KLANT_USD voor elke betalende klant (abonnement of bundel in de afgelopen 30 dagen)
-DAGBUDGET_USD = "10"
+DAGBUDGET_USD = "2"
 DAGBUDGET_PER_KLANT_USD = "0.25"
-DAGBUDGET_MAX_USD = "30"
+DAGBUDGET_MAX_USD = "2"
 # Maximaal aantal analyses per klant per uur (Handelaar twee keer zoveel, Pro drie keer zoveel)
 MAX_PER_UUR = "20"
 # Hierheen gaan meldingen bij veel mislukte analyses of een (bijna) vol dagbudget
-EIGENAAR_EMAIL = "xtenate@gmail.com"
 # AI-modellen (Haiku leest de kavelpagina; Sonnet is ruim 20x duurder dan Haiku maar nodig voor advertenties met echte links)
 MODEL_PAGINA = "claude-haiku-5-5"
 # Sonnet zoekt de prijzen: Haiku kon in de test (30 producten) geen advertenties met een echte link leveren
@@ -72,10 +61,8 @@ MODEL_ESCALATIE = "uit"
 # Zoekopdrachten per analyse ($0,01 per stuk). 1 = beter bij weinig aanbod, 0 = altijd goedkoper
 ZOEKOPDRACHTEN = "1"
 # Openbare sitekey van Cloudflare Turnstile (botcontrole bij aanmelden); leeg = uit
-TURNSTILE_SITEKEY = "0x4AAAAAAFqGuKCrAsvJyp8E"
 # Afzender van e-mails (domein veilinganalyser.nl staat in Resend, regio Ierland)
 # E-mailcontrole met een code staat pas aan zodra ook het geheim RESEND_API_KEY is ingesteld
-EMAIL_VAN = "Veiling Analyser <noreply@veilinganalyser.nl>"
 
 # Geheimen zet je met: npx wrangler secret put NAAM
 #   ANTHROPIC_API_KEY      (verplicht)
