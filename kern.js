@@ -125,12 +125,25 @@
 
   // HTML van een kavelpagina omzetten naar compacte tekst voor het model.
   // Houdt titel, meta-gegevens, gestructureerde productdata (JSON-LD) en relevante links over.
+  // Sommige sites (Troostwijk, Vavato) laden de sluitingstijd van het kavel zelf pas in de browser.
+  // In de pagina staat dan wel vanaf wanneer de kavels van de veiling sluiten. Dat is geen exacte sluitingstijd van dit kavel.
+  function sluitVanaf(html) {
+    var m = String(html || '').match(/"minEndDate"\s*:\s*(\d{10}(?:\d{3})?)\b/);
+    if (!m) return null;
+    var ms = m[1].length === 10 ? +m[1] * 1000 : +m[1];
+    return new Date(ms).toISOString();
+  }
+  function sluitVanafTekst(iso) {
+    return 'vanaf ' + new Date(iso).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  }
   function htmlNaarTekst(html, url, maxTekens) {
     maxTekens = maxTekens || 24000;
     html = String(html || '');
     var delen = [];
     var t = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     if (t) delen.push('Titel: ' + ontsnap(t[1]).trim());
+    var vanaf = sluitVanaf(html);
+    if (vanaf) delen.push('Kavels van deze veiling sluiten vanaf: ' + vanaf);
     var metas = html.match(/<meta[^>]+>/gi) || [];
     metas.forEach(function (m) {
       var naam = (m.match(/(?:property|name)=["']([^"']+)["']/i) || [])[1] || '';
@@ -425,7 +438,7 @@
       (!url ? 'Er is geen kavelpagina; werk met de foto\'s en de opmerking van de koper. Laat velden die je niet kunt zien op null.\n\n' : bruikbaar
         ? 'De inhoud van de kavelpagina staat in het bericht. Staan de veilingkosten er niet in en staat er een link naar voorwaarden of kosten bij, open die dan met web_fetch (hooguit één pagina).\n\n'
         : 'Werkwijze: open de kavelpagina met web_fetch. Staan de veilingkosten er niet op, open dan op dezelfde site de voorwaarden of kosteninformatie van deze veiling (hooguit één extra pagina). Lukt openen niet, zoek dan met web_search op het kavelnummer of de titel.\n\n') +
-      PAGINA_REGELS + '\n- sluit_iso: sluitingsmoment als ISO 8601 met tijdzone als dat op de pagina staat, anders null.';
+      PAGINA_REGELS + '\n- sluit_iso: sluitingsmoment van dit kavel als ISO 8601 met tijdzone als dat op de pagina staat, anders null. "Kavels van deze veiling sluiten vanaf" is niet het sluitingsmoment van dit kavel: gebruik dat niet voor sluit of sluit_iso.';
     var prompt = (url ? 'Kavelpagina: ' + url + '\n' : '') + (extra ? 'Opmerking van de koper (gaat voor de pagina): ' + extra + '\n' : '') +
       (bruikbaar ? '\n--- Inhoud van de pagina ---\n' + paginaTekst + '\n--- Einde ---\n' : '') +
       '\nVul dit JSON-object in:\n' + PAGINA_JSON + (beelden.length ? '\nVoeg toe: "foto":{"herkend":"","gebreken":[]}' : '');
@@ -442,6 +455,10 @@
     // Kenteken: eerst wat de AI las, anders zelf zoeken in de link, de titel en de pagina
     var kenteken = normKenteken(j.kenteken) || vindKenteken(url) || vindKenteken(j.titel) || vindKenteken(paginaTekst);
     var sluitIso = typeof j.sluit_iso === 'string' && !isNaN(Date.parse(j.sluit_iso)) ? new Date(j.sluit_iso).toISOString() : null;
+    var sluitTekst = kortTekst(j.sluit == null ? '' : String(j.sluit), 60);
+    // Geen eigen sluitingstijd gevonden: toon vanaf wanneer de veiling sluit, maar zet geen exacte tijd (anders meldt de app te vroeg dat het kavel gesloten is)
+    var vanafIso = (String(paginaTekst || '').match(/^Kavels van deze veiling sluiten vanaf: (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)$/m) || [])[1] || null;
+    if (vanafIso && (!sluitIso || sluitIso === vanafIso)) { sluitIso = null; sluitTekst = sluitVanafTekst(vanafIso); }
     return {
       gevonden: j.gevonden !== false,
       direct_gelezen: !!bruikbaar,
@@ -460,7 +477,7 @@
       bouwjaar: num(j.bouwjaar) >= 1900 && num(j.bouwjaar) <= new Date().getFullYear() + 1 ? Math.round(num(j.bouwjaar)) : null,
       huidig_bod: num(j.huidig_bod) > 0 ? num(j.huidig_bod) : null,
       aantal_biedingen: num(j.aantal_biedingen) != null ? Math.round(num(j.aantal_biedingen)) : null,
-      sluit: kortTekst(j.sluit == null ? '' : String(j.sluit), 60),
+      sluit: sluitTekst,
       sluit_iso: sluitIso,
       locatie: kortTekst(j.locatie == null ? '' : String(j.locatie), 80),
       kosten: kostenVanPagina(kost, paginaTekst),

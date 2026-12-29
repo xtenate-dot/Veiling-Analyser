@@ -430,7 +430,8 @@ details.faq .fb ul{padding-left:20px}
 }
 
 @media (max-width:520px){
-  .kc-actions{gap:4px;flex-wrap:nowrap}
+  .kc-actions{gap:4px}
+  .kavel-row > .kc-actions{flex-wrap:nowrap}
   .kc-actions .btn{padding:0 8px;font-size:12.5px}
   .kc-actions .btn-icon{width:32px;padding:0}
 }
