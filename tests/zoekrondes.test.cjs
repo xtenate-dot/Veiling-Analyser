@@ -199,5 +199,20 @@ let n = 0; const t = async (naam, f) => { await f(); n++; console.log('ok -', na
     assert.strictEqual(res.prijzen.model_info.gekozen, MODEL); // niet beter: eerste blijft, geen kosten of bronnen erbij verzonnen
     assert.strictEqual(res.usd, res.boekhouding.usd);
   });
+  await t('sluiting: alleen "vanaf" van de veiling bekend geeft tekst maar geen exacte sluitingstijd', async () => {
+    const html = '<title>Kavel</title><p>' + 'Patiëntenlift, gebruikt. '.repeat(30) + '</p><script id="__NEXT_DATA__" type="application/json">{"auction":{"minEndDate":1799838000}}</script>';
+    const tekst = K.htmlNaarTekst(html, 'https://www.troostwijkauctions.com/l/x', 24000);
+    assert.ok(tekst.includes('sluiten vanaf: 2027-01-13T11:00:00.000Z'), tekst.slice(0, 200));
+    const lees = (velden, pagina) => K.leesKavelpagina('https://www.troostwijkauctions.com/l/x', '', basis(async () => antwoord(JSON.stringify(Object.assign({ gevonden: true, titel: 'Lift' }, velden)), usage(10, 10, 0)), { haalPagina: async () => pagina }));
+    for (const velden of [{ sluit: null, sluit_iso: null }, { sluit: '13 jan 12:00', sluit_iso: '2027-01-13T12:00:00+01:00' }]) {
+      const p = await lees(velden, tekst);
+      assert.strictEqual(p.sluit_iso, null); assert.ok(/^vanaf .*13 jan.*12:00/.test(p.sluit), p.sluit);
+    }
+    // Staat de tijd van het kavel zelf er wel, dan gaat die voor
+    const eigen = await lees({ sluit: '13 jan 13:40', sluit_iso: '2027-01-13T13:40:00+01:00' }, tekst);
+    assert.strictEqual(eigen.sluit_iso, '2027-01-13T12:40:00.000Z'); assert.strictEqual(eigen.sluit, '13 jan 13:40');
+    const zonder = await lees({ sluit: null, sluit_iso: null }, 'Gewone pagina zonder veilingdatum. '.repeat(20));
+    assert.strictEqual(zonder.sluit_iso, null); assert.strictEqual(zonder.sluit, '');
+  });
   console.log(n + ' tests ok');
 })().catch(e => { console.error(e); process.exit(1); });

@@ -1316,8 +1316,9 @@ function adviesRedenen(d) {
     else if (mp.vertrouwen === 'hoog') r.push(['ok', 'Er zijn genoeg vergelijkbare advertenties gevonden; de verkoopprijs is goed onderbouwd.']);
     else if (mp.vertrouwen === 'middel') r.push(['warn', 'De verkoopprijs is indicatief: er zijn maar enkele vergelijkbare advertenties.']);
     else r.push(['warn', 'De verkoopprijs is onzeker: er is weinig vergelijkbaar aanbod gevonden.']);
-    if (mp.hoog && mp.laag && mp.gemiddeld && (mp.hoog - mp.laag) / mp.gemiddeld > 0.6) r.push(['warn', 'De prijzen lopen sterk uiteen (' + fmt(mp.laag) + ' tot ' + fmt(mp.hoog) + ').']);
-    ((d.prijzen && d.prijzen.controles) || []).forEach(function(c) { r.push(['warn', c]); });
+    var zonderPrijs = waarderingOnvoldoende(d); // dan ook nergens anders de ingetrokken verkoopprijs noemen
+    if (!zonderPrijs && mp.hoog && mp.laag && mp.gemiddeld && (mp.hoog - mp.laag) / mp.gemiddeld > 0.6) r.push(['warn', 'De prijzen lopen sterk uiteen (' + fmt(mp.laag) + ' tot ' + fmt(mp.hoog) + ').']);
+    ((d.prijzen && d.prijzen.controles) || []).forEach(function(c) { if (!zonderPrijs || !/verkoopprijs|tweedehands prijs/i.test(c)) r.push(['warn', c]); });
   }
   if (!d.controle) {
     if (d.prijzen && d.prijzen.live) r.push(['ok', 'De prijzen komen van echte advertenties (en alleen bevestigde verkochte items), opgezocht op ' + new Date(d.prijzen.opgehaald_op).toLocaleDateString('nl-NL') + '. De links staan hieronder bij Prijzen.']);
@@ -1370,7 +1371,7 @@ function herkenningKaart(d, idx) {
   if (!zeker) h += '<p class="help" style="margin-top:6px">De waardering klopt alleen als dit het juiste product is. Pas de gegevens aan als iets niet klopt en laat het opnieuw waarderen.</p>';
   if (idx >= 0) {
     h += '<details' + (zeker ? '' : ' open') + ' style="margin-top:10px"><summary style="cursor:pointer;font-weight:600">' + (zeker ? 'Product wijzigen' : 'Product controleren of corrigeren') + '</summary>';
-    h += '<div style="display:grid;gap:8px;margin-top:10px">';
+    h += '<div style="display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:10px">';
     h += '<label class="opt" for="hk-merk-' + esc(id) + '">Merk</label><input class="input" id="hk-merk-' + esc(id) + '" value="' + esc(hk.merk || '') + '" maxlength="60">';
     h += '<label class="opt" for="hk-model-' + esc(id) + '">Model of type</label><input class="input" id="hk-model-' + esc(id) + '" value="' + esc(hk.model || '') + '" maxlength="80">';
     h += '<label class="opt" for="hk-uitv-' + esc(id) + '">Uitvoering (opslag, kleur, maat, generatie)</label><input class="input" id="hk-uitv-' + esc(id) + '" value="' + esc(hk.variant || '') + '" maxlength="80">';
@@ -1732,9 +1733,10 @@ function toonAnalyseResultaat(d, behoudScroll) {
     if (mp && onvBew) h += '<div class="ps"><div class="ps-l">' + (pr.voertuig ? 'Verkoop aan particulier' : 'Tweedehands (Marktplaats / 2dehands)') + '</div><div class="ps-v">–</div><div class="ps-s">Bewijsmateriaal onvoldoende</div></div>';
     else if (mp) h += '<div class="ps"><div class="ps-l">' + (pr.voertuig ? 'Verkoop aan particulier' : 'Tweedehands (Marktplaats / 2dehands)') + '</div><div class="ps-v">' + fmt(mp.gemiddeld) + '</div><div class="ps-s">' + (d.controle ? 'Door jou gecontroleerd' : (mp.laag ? fmt(mp.laag) + ' tot ' + fmt(mp.hoog) : 'Verwachte verkoopprijs')) + '</div></div>';
     if (pr.handelaar) h += '<div class="ps"><div class="ps-l">Vraagprijs autobedrijven</div><div class="ps-v">' + fmt(pr.handelaar.laag) + (pr.handelaar.hoog > pr.handelaar.laag ? ' – ' + fmt(pr.handelaar.hoog) : '') + '</div><div class="ps-s">Incl. garantie en afleverkosten' + (pr.handelaar.aantal ? ' &middot; ' + pr.handelaar.aantal + ' gevonden' : '') + '</div></div>';
-    if (eb) h += '<div class="ps"><div class="ps-l">eBay</div><div class="ps-v">' + fmt(eb.gemiddeld) + '</div><div class="ps-s">' + (eb.laag ? fmt(eb.laag) + ' tot ' + fmt(eb.hoog) : '') + '</div></div>';
+    if (eb && onvBew) h += '<div class="ps"><div class="ps-l">eBay</div><div class="ps-v">–</div><div class="ps-s">Bewijsmateriaal onvoldoende</div></div>';
+    else if (eb) h += '<div class="ps"><div class="ps-l">eBay</div><div class="ps-v">' + fmt(eb.gemiddeld) + '</div><div class="ps-s">' + (eb.laag ? fmt(eb.laag) + ' tot ' + fmt(eb.hoog) : '') + '</div></div>';
     h += '</div>';
-    if (pr.toelichting) h += '<div class="tip">' + esc(pr.toelichting) + '</div>';
+    if (pr.toelichting && !onvBew) h += '<div class="tip">' + esc(pr.toelichting) + '</div>';
     if (pr.voertuig) h += '<div class="note" style="margin:12px 0 0">' + ic('info') + '<span>Een autobedrijf vraagt meer omdat het garantie, aflevering en onderhoud meelevert. Verkoop je zelf aan een particulier, dan krijg je meestal 8 tot 15% minder dan de vraagprijs bij een autobedrijf. Verkoop je aan een handelaar of als inruil, dan nog minder. Het advies rekent met de verkoop aan een particulier.</span></div>';
     h += '<div class="help" style="margin-top:10px"><a href="https://veilinganalyser.nl/hoe-we-rekenen" target="_blank" rel="noopener">Zo rekent de app: wat wel en niet is meegerekend</a></div>';
     if (pr.tweedehands && pr.tweedehands.length) {
