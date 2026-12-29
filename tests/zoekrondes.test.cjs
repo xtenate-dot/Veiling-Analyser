@@ -216,5 +216,18 @@ let n = 0; const t = async (naam, f) => { await f(); n++; console.log('ok -', na
     const zonder = await lees({ sluit: null, sluit_iso: null }, 'Gewone pagina zonder veilingdatum. '.repeat(20));
     assert.strictEqual(zonder.sluit_iso, null); assert.strictEqual(zonder.sluit, '');
   });
+  await t('openingsbod: exact uit de paginadata, alleen zonder biedingen en in euro, nooit als huidig bod', async () => {
+    const html = (bod, opening, valuta) => '<title>Accu</title><p>' + 'Stihl accu, gebruikt. '.repeat(30) + '</p><script id="__NEXT_DATA__" type="application/json">{"lot":{"currentBidAmount":' + bod + ',"initialAmount":{"cents":' + opening + ',"currency":"' + (valuta || 'EUR') + '"}}}</script>';
+    let gevraagd = '';
+    const lees = (velden, h) => K.leesKavelpagina('https://www.troostwijkauctions.com/l/y', '', basis(async (body) => { gevraagd = JSON.stringify(body); return antwoord(JSON.stringify(Object.assign({ gevonden: true, titel: 'Accu' }, velden)), usage(10, 10, 0)); }, { haalPagina: async () => K.htmlNaarTekst(h, 'https://www.troostwijkauctions.com/l/y', 24000) }));
+    const leeg = await lees({ huidig_bod: 165 }, html('null', 16500)); // AI zet het startbedrag bij huidig bod
+    assert.strictEqual(leeg.huidig_bod, null); assert.strictEqual(leeg.openingsbod, 165);
+    assert.ok(!gevraagd.includes('Openingsbod zonder biedingen'), 'de AI krijgt de regel niet');
+    const metBod = await lees({ huidig_bod: 60 }, html('{"cents":6000,"currency":"EUR"}', 1000));
+    assert.strictEqual(metBod.huidig_bod, 60); assert.strictEqual(metBod.openingsbod, null);
+    assert.strictEqual((await lees({}, html('null', 5000, 'GBP'))).openingsbod, null);
+    assert.strictEqual((await lees({ openingsbod: 25 }, '<p>' + 'Andere veilingsite. '.repeat(30) + '</p>')).openingsbod, 25);
+  });
   console.log(n + ' tests ok');
+
 })().catch(e => { console.error(e); process.exit(1); });

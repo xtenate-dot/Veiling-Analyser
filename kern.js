@@ -136,6 +136,11 @@
   function sluitVanafTekst(iso) {
     return 'vanaf ' + new Date(iso).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   }
+  // Openingsbod van een kavel zonder biedingen (Troostwijk, Vavato): staat exact in de paginadata, alleen in euro overnemen
+  function openingsbodVan(html) {
+    var m = String(html || '').match(/"currentBidAmount"\s*:\s*null\s*,\s*"initialAmount"\s*:\s*\{\s*"cents"\s*:\s*(\d+)\s*,\s*"currency"\s*:\s*"EUR"/);
+    return m && +m[1] > 0 ? +m[1] / 100 : null;
+  }
   function htmlNaarTekst(html, url, maxTekens) {
     maxTekens = maxTekens || 24000;
     html = String(html || '');
@@ -144,6 +149,8 @@
     if (t) delen.push('Titel: ' + ontsnap(t[1]).trim());
     var vanaf = sluitVanaf(html);
     if (vanaf) delen.push('Kavels van deze veiling sluiten vanaf: ' + vanaf);
+    var opening = openingsbodVan(html);
+    if (opening) delen.push('Openingsbod zonder biedingen (EUR): ' + opening);
     var metas = html.match(/<meta[^>]+>/gi) || [];
     metas.forEach(function (m) {
       var naam = (m.match(/(?:property|name)=["']([^"']+)["']/i) || [])[1] || '';
@@ -292,10 +299,11 @@
     '- Merknamen staan in veilingtitels vaak verkeerd gespeld of afgekort (bijvoorbeeld "Klauk" is Klauke, "Makitta" is Makita). Vul bij merk en zoekterm de juiste schrijfwijze in als je die zeker weet.\n' +
     '- aantal_stuks: alleen invullen bij een partij van meerdere losse artikelen die samen worden verkocht (bijvoorbeeld "50 stuks", "pallet met 20 boormachines"). Een set, kit of koffer met onderdelen (bijvoorbeeld "11-delige set" of "set persmatrijzen in koffer") is één artikel: aantal_stuks 1.\n' +
     '- voertuig: true bij een auto, bestelbus, motor, scooter, camper, caravan, aanhanger, tractor of boot met motor; anders false. Vul dan ook kenteken (zoals op de pagina), kilometerstand (getal, km) en bouwjaar in als ze op de pagina staan.\n' +
+    '- huidig_bod: alleen het hoogste bod dat al is uitgebracht. Zijn er nog geen biedingen, dan null. openingsbod: het laagste bedrag waarmee het bieden begint (startprijs, startbod, openingsbod) als dat op de pagina staat, anders null; een schatting of richtprijs is geen openingsbod.\n' +
     '- kosten.bron: korte letterlijke zin of vindplaats waar je de kosten zag.\n' +
     '- veiling_naam: de naam van de veiling, het faillissement of de catalogus waar dit kavel bij hoort, zoals op de pagina (bijvoorbeeld "Faillissementsveiling Bouwbedrijf Jansen"). Niet het veilinghuis zelf en niet de kaveltitel. Niet gevonden: null.';
   var PAGINA_JSON = '{"gevonden":true,"titel":"","veilinghuis":"","veiling_naam":null,"kavelnummer":"","product":{"merk":"","model":"","variant":"","zoekterm":"korte zoekterm om dit exacte product tweedehands te vinden, met de juiste schrijfwijze van het merk"},' +
-    '"staat":"nieuw|zo goed als nieuw|gebruikt|beschadigd|defect|onbekend","staat_toelichting":"","aantal_stuks":1,"voertuig":false,"kenteken":null,"kilometerstand":null,"bouwjaar":null,"huidig_bod":null,"aantal_biedingen":null,"sluit":null,"sluit_iso":null,"locatie":null,' +
+    '"staat":"nieuw|zo goed als nieuw|gebruikt|beschadigd|defect|onbekend","staat_toelichting":"","aantal_stuks":1,"voertuig":false,"kenteken":null,"kilometerstand":null,"bouwjaar":null,"huidig_bod":null,"openingsbod":null,"aantal_biedingen":null,"sluit":null,"sluit_iso":null,"locatie":null,' +
     '"kosten":{"opgeld_pct":null,"vaste_kosten":null,"btw_pct":null,"btw_regeling":"onbekend","bron":""},"opmerkingen":[]}';
   function vandaag() { return new Date().toISOString().slice(0, 10); }
   // Marktplaats en 2dehands openen we niet zelf (hun voorwaarden beperken automatisch uitlezen).
@@ -436,6 +444,9 @@
     var VANAF_RE = /^Kavels van deze veiling sluiten vanaf: (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)\n?/m;
     var vanafIso = (String(paginaTekst || '').match(VANAF_RE) || [])[1] || null;
     if (vanafIso) paginaTekst = paginaTekst.replace(VANAF_RE, '');
+    var OPENING_RE = /^Openingsbod zonder biedingen \(EUR\): (\d+(?:\.\d+)?)\n?/m;
+    var opening = +((String(paginaTekst || '').match(OPENING_RE) || [])[1] || 0) || null;
+    if (opening) paginaTekst = paginaTekst.replace(OPENING_RE, '');
     var bruikbaar = paginaTekst && paginaTekst.replace(/\s+/g, ' ').length > 400;
     var system = 'Je leest veilingkavels voor een Nederlandse opkoper. Vandaag is ' + vandaag() + '. Antwoord uitsluitend met één geldig JSON-object, zonder markdown en zonder tekst ervoor of erna.\n\n' +
       (beelden.length ? 'Er zijn ' + beelden.length + ' foto\'s van het kavel meegestuurd. Gebruik ze om merk, model, uitvoering en staat te herkennen. Zet in foto.herkend kort wat je op de foto\'s ziet en in foto.gebreken alleen gebreken die duidelijk zichtbaar zijn (krassen, deuken, breuk, ontbrekende onderdelen). Je ziet niet elk detail: schrijf niets wat je niet zeker ziet.\n\n' : '') +
@@ -459,6 +470,10 @@
     // Kenteken: eerst wat de AI las, anders zelf zoeken in de link, de titel en de pagina
     var kenteken = normKenteken(j.kenteken) || vindKenteken(url) || vindKenteken(j.titel) || vindKenteken(paginaTekst);
     var sluitIso = typeof j.sluit_iso === 'string' && !isNaN(Date.parse(j.sluit_iso)) ? new Date(j.sluit_iso).toISOString() : null;
+    // Zonder biedingen is het startbedrag geen huidig bod, ook niet als de AI het daar invult
+    var huidigBod = num(j.huidig_bod) > 0 ? num(j.huidig_bod) : null;
+    if (opening && huidigBod === opening) huidigBod = null;
+    var openingsbod = opening || (num(j.openingsbod) > 0 ? num(j.openingsbod) : null);
     var sluitTekst = kortTekst(j.sluit == null ? '' : String(j.sluit), 60);
     // Geen eigen sluitingstijd gevonden: toon vanaf wanneer de veiling sluit, maar zet geen exacte tijd (anders meldt de app te vroeg dat het kavel gesloten is)
     if (vanafIso && (!sluitIso || sluitIso === vanafIso)) { sluitIso = null; sluitTekst = sluitVanafTekst(vanafIso); }
@@ -478,7 +493,7 @@
       kenteken: kenteken ? kentekenMetStreepjes(kenteken) : null,
       kilometerstand: num(j.kilometerstand) > 0 && num(j.kilometerstand) < 2000000 ? Math.round(num(j.kilometerstand)) : null,
       bouwjaar: num(j.bouwjaar) >= 1900 && num(j.bouwjaar) <= new Date().getFullYear() + 1 ? Math.round(num(j.bouwjaar)) : null,
-      huidig_bod: num(j.huidig_bod) > 0 ? num(j.huidig_bod) : null,
+      huidig_bod: huidigBod, openingsbod: openingsbod,
       aantal_biedingen: num(j.aantal_biedingen) != null ? Math.round(num(j.aantal_biedingen)) : null,
       sluit: sluitTekst,
       sluit_iso: sluitIso,

@@ -235,6 +235,10 @@ function standZinBasis(d) {
   if (partijOnbetrouwbaar(d)) return { cls: 'warn', tekst: 'Controleer eerst de opbrengst per stuk; daarna zie je tot hoeveel je kunt bieden.' };
   if (d.maxBod == null) return { cls: 'warn', tekst: 'Er is geen verkoopprijs bekend, dus nog geen maximaal bod.' };
   if (!(d.maxBod > 0)) return { cls: 'neg', tekst: 'Niet bieden: zelfs bij een heel laag bod blijft er te weinig over.' };
+  var op = bod ? null : openingsbodVan(d);
+  if (op && op > d.breakEvenBod) return { cls: 'neg', tekst: 'Niet bieden: het openingsbod is ' + fmt(op) + '. Dat ligt boven het punt waarop je quitte speelt (' + fmt(d.breakEvenBod) + ').' };
+  if (op && op > d.maxBod) return { cls: 'warn', tekst: 'Het openingsbod is ' + fmt(op) + ', boven je maximum van ' + fmt(d.maxBod) + '. Je verdient dan minder dan je ' + pctTxt(doelPct()) + '% marge.' };
+  if (op) return { cls: 'ok', tekst: 'Nog geen biedingen. Het openingsbod is ' + fmt(op) + '; bied niet meer dan ' + fmt(d.maxBod) + '.' };
   if (!bod) return { cls: 'ok', tekst: 'Nog geen bod bekend. Bied niet meer dan ' + fmt(d.maxBod) + '.' };
   if (bod > d.breakEvenBod) return { cls: 'neg', tekst: 'Niet meer bieden: het bod ligt al boven het punt waarop je quitte speelt (' + fmt(d.breakEvenBod) + ').' };
   if (bod > d.maxBod) return { cls: 'warn', tekst: 'Het bod ligt boven je maximum. Je verdient nog iets, maar minder dan je ' + pctTxt(doelPct()) + '% marge.' };
@@ -253,7 +257,8 @@ function standVanZaken(d) {
   var cel = function(l, v, s, cls) { return '<div class="sz-cel"><div class="sz-l">' + l + '</div><div class="sz-v' + (cls ? ' ' + cls : '') + '">' + v + '</div><div class="sz-s">' + s + '</div></div>'; };
   return '<div class="stand"><div class="sz-zin sz-' + z.cls + '">' + ic(z.cls === 'ok' ? 'check' : z.cls === 'neg' ? 'x' : 'alert') + '<span>' + esc(z.tekst) + '</span></div>' +
     '<div class="sz-rij">' +
-    cel(d.eigen_bod ? 'Mijn bod' : 'Huidig bod', d.huidig_bod ? fmt(d.huidig_bod) : '-', pg.aantal_biedingen != null ? pg.aantal_biedingen + (pg.aantal_biedingen === 1 ? ' bod' : ' biedingen') : 'aantal onbekend') +
+    (!d.huidig_bod && openingsbodVan(d) ? cel('Openingsbod', fmt(openingsbodVan(d)), 'nog geen biedingen') : '') +
+    (!d.huidig_bod && openingsbodVan(d) ? '' : cel(d.eigen_bod ? 'Mijn bod' : 'Huidig bod', d.huidig_bod ? fmt(d.huidig_bod) : '-', pg.aantal_biedingen != null ? pg.aantal_biedingen + (pg.aantal_biedingen === 1 ? ' bod' : ' biedingen') : 'aantal onbekend')) +
     cel('Sluit', ms ? esc(sluitRelatief(ms)) : '-', ms ? esc(sluitDatumTxt(ms)) : esc(pg.sluit || 'onbekend'), ms && ms - Date.now() < 3 * 3600000 && ms > Date.now() ? 'warn' : '') +
     cel('Bied maximaal', d.maxBod > 0 && !partijOnbetrouwbaar(d) ? fmt(d.maxBod) : '-', d.breakEvenBod > 0 && !partijOnbetrouwbaar(d) ? 'quitte bij ' + fmt(d.breakEvenBod) : '') +
     cel('Verwachte winst', winstTxt, winstSub, k && k.marge > 0 ? 'pos' : k && k.marge < 0 ? 'neg' : '') +
@@ -281,6 +286,7 @@ function biedLadder(d) {
   var kies = bods.length <= 4 ? bods : [0, 1, 2, 3].map(function(i) { return bods[Math.round(i * (bods.length - 1) / 3)]; });
   var bijzonder = [];
   if (d.huidig_bod > 0) bijzonder.push([d.huidig_bod, d.eigen_bod ? 'mijn bod' : 'huidig bod']);
+  else if (openingsbodVan(d)) bijzonder.push([openingsbodVan(d), 'opening']);
   if (d.maxBod > 0) bijzonder.push([d.maxBod, 'maximaal']);
   bijzonder.push([be, 'quitte']);
   var rijen = kies.map(function(x) { return [x, '']; }).concat(bijzonder);
