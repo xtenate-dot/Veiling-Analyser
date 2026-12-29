@@ -504,7 +504,7 @@
     ].filter(function (u) { return u.length <= 250; });
   }
   var PRIJS_JSON = '{"productnaam":"","categorie":"","nieuwprijs":null,"nieuwprijs_bron":"winkel en datum","nieuwprijs_url":null,' +
-    '"tweedehands":[{"platform":"Marktplaats","titel":"","prijs":0,"soort":"vraagprijs|verkocht","staat":"","datum":null,"url":null}],' +
+    '"tweedehands":[{"platform":"Marktplaats","titel":"","prijs":0,"valuta":"EUR","soort":"vraagprijs|verkocht","staat":"","datum":null,"url":null}],' +
     '"marktplaats":{"laag":0,"gemiddeld":0,"hoog":0,"werkend_gemiddeld":null,"vertrouwen":"hoog|middel|laag","aantal_vergelijkbaar":0,"tip":"","verkooptijd":"","zoekwoorden":[]},' +
     '"ebay":{"laag":null,"gemiddeld":null,"hoog":null,"vertrouwen":"laag","tip":"","verkooptijd":"","keywords":[]},' +
     '"partij":null,"toelichting":"","aandachtspunten":[]}';
@@ -535,7 +535,7 @@
     '- Een set of koffer met onderdelen (ook als die incompleet is) beoordeel je als geheel: zoek de complete set en trek voor ontbrekende delen redelijk af.\n' +
     '- Partij van meerdere stuks: partij = {"aantal":n,"prijs_per_stuk":verwachte opbrengst per stuk}; de marktplaats-prijzen gelden voor één stuk.\n' +
     '- toelichting: één of twee zinnen over waarop je de verwachte verkoopprijs baseert.\n' +
-    '- Bedragen in euro als getal.';
+    '- Bedragen als getal, in euro. Uitzondering: staat een advertentie in een andere valuta (bijvoorbeeld dollar of pond), reken dan NIET om: zet bij prijs het bedrag zoals het er staat en bij valuta de code (USD, GBP). Baseer marktplaats, ebay en nieuwprijs nooit op zulke advertenties.';
 
   async function zoekPrijzen(product, pagina, extra, url, deps) {
     // Elke zoekopdracht kost $0,01; pagina's lezen alleen tekst. Standaard hooguit één zoekopdracht.
@@ -680,6 +680,27 @@
     e.detail = String((r && r.tekst) || (j ? JSON.stringify(j) : '') || '').replace(/\s+/g, ' ').slice(0, 300);
     return e;
   }
+  // Valuta van een gevonden prijs: 'EUR', een andere code ('USD') of '?' als het bedrag waarschijnlijk niet in euro is.
+  // We rekenen niet om: de AI doet dat de ene keer wel en de andere keer niet, en een buitenlandse vraagprijs zegt weinig over verkoop in NL/BE.
+  var BUITENLAND_RE = /(^|\.)(ebay\.(com|co\.uk|ca|com\.au|ch|pl)|amazon\.(com|co\.uk|ca|com\.au|pl|se)|craigslist\.org|gumtree\.com|ricardo\.ch)$/;
+  function valutaCode(s) {
+    s = String(s == null ? '' : s).trim();
+    if (!s) return null;
+    if (/€|\bEUR\b|\beuro/i.test(s)) return 'EUR';
+    if (/£|\bGBP\b/i.test(s)) return 'GBP';
+    if (/\$|\bUSD\b|\bdollar/i.test(s)) return /\bCAD\b|C\$|CA\$/i.test(s) ? 'CAD' : /\bAUD\b|AU?\$/i.test(s) ? 'AUD' : 'USD';
+    var m = s.match(/^[A-Z]{3}$/i);
+    return m ? m[0].toUpperCase() : null;
+  }
+  function valutaVan(a) {
+    var code = valutaCode(a.valuta) || (typeof a.prijs === 'string' && /[€£$]|\b(EUR|USD|GBP|CAD|AUD)\b/i.test(a.prijs) ? valutaCode(a.prijs) : null);
+    if (code && code !== 'EUR') return code;
+    if (a.valuta === '?') return '?';
+    // Volgens de AI in euro, maar de tekst of de site wijst op een andere valuta: dan weten we niet of er is omgerekend
+    if (/\b(USD|GBP|CAD|AUD)\b|\bUS\s?\$|\$\s?\d|£\s?\d|\bdollars?\b/i.test([a.titel, a.staat].join(' '))) return '?';
+    if (a.url && BUITENLAND_RE.test(hostVan(a.url))) return '?';
+    return 'EUR';
+  }
   function normPrijzen(j, r, live) {
     if (!j || typeof j !== 'object') throw geenPrijzen(j, r);
     function platform(x) {
@@ -703,18 +724,23 @@
       a = a || {};
       var u = veiligeUrl(a.url);
       return {
-        platform: kortTekst(a.platform, 30), titel: kortTekst(a.titel, 140), prijs: num(a.prijs),
+        platform: kortTekst(a.platform, 30), titel: kortTekst(a.titel, 140), prijs: num(a.prijs), valuta: valutaVan(a),
         soort: a.soort === 'verkocht' ? 'verkocht' : 'vraagprijs', staat: kortTekst(a.staat, 40), url: u || null,
         datum: geldigeDatum(a.datum),
         bevestigd: !!(u && r.bevestigd(u)), link_soort: u ? linkSoort(u) : null
       };
     }).filter(function (a) { return a.prijs > 0; }).slice(0, 12);
     herstelLinks(lijst, r.bronnen || []);
+    lijst.forEach(function (a) { a.valuta = valutaVan(a); }); // een herstelde link kan alsnog een buitenlandse site zijn
+    var inEuro = lijst.filter(function (a) { return a.valuta === 'EUR'; });
+    // Zijn alle gevonden eBay-prijzen in een andere valuta, dan is ook de samenvatting voor eBay niet in betrouwbare euro's
+    var ebayAds = lijst.filter(function (a) { return /ebay/i.test(a.platform + ' ' + hostVan(a.url || '')); });
+    if (eb && ebayAds.length && !ebayAds.some(function (a) { return a.valuta === 'EUR'; })) eb = null;
     // Geen verwachte verkoopprijs ingevuld, maar wel prijzen gevonden? Dan leiden we hem daar voorzichtig van af
     var afgeleid = null;
     if (!mp) {
       var h = j.handelaar || {}, hl = num(h.laag), hh = num(h.hoog) >= hl ? num(h.hoog) : hl;
-      var gezien = lijst.map(function (a) { return a.prijs; }).sort(function (a, b) { return a - b; });
+      var gezien = inEuro.map(function (a) { return a.prijs; }).sort(function (a, b) { return a - b; });
       if (hl > 0) { var hm = (hl + hh) / 2; mp = { laag: Math.round(hl * 0.85), gemiddeld: Math.round(hm * 0.9), hoog: Math.round(hh * 0.92) }; afgeleid = 'de vraagprijzen van autobedrijven, min 10%'; }
       else if (eb) { mp = { laag: eb.laag, gemiddeld: eb.gemiddeld, hoog: eb.hoog }; afgeleid = 'verkochte items op eBay'; }
       else if (gezien.length) { var med = gezien[Math.floor((gezien.length - 1) / 2)]; mp = { laag: Math.round(gezien[0] * 0.9), gemiddeld: Math.round(med * 0.9), hoog: Math.round(gezien[gezien.length - 1] * 0.9) }; afgeleid = 'de gevonden vraagprijzen, min 10%'; }
@@ -728,10 +754,11 @@
     var uitTweedehands = function (u) { return !!u && TWEEDEHANDS_HOSTS.some(function (h) { return hostVan(u).indexOf(h) !== -1; }); };
     var nieuwUitTweedehands = uitTweedehands(nieuwUrl);
     if (nieuwUitTweedehands) { j.nieuwprijs = null; nieuwUrl = ''; }
+    if (valutaVan({ prijs: j.nieuwprijs, titel: j.nieuwprijs_bron, url: nieuwUrl }) !== 'EUR') { j.nieuwprijs = null; nieuwUrl = ''; }
     var winkels = (Array.isArray(j.nieuw_winkels) ? j.nieuw_winkels : []).map(function (w) {
       w = w || {}; var u = veiligeUrl(w.url);
-      return { winkel: kortTekst(w.winkel, 60), prijs: num(w.prijs), url: u || null, bevestigd: !!(u && r.bevestigd(u)) };
-    }).filter(function (w) { return w.prijs > 0 && w.winkel && !uitTweedehands(w.url); }).slice(0, 3);
+      return { winkel: kortTekst(w.winkel, 60), prijs: num(w.prijs), url: u || null, bevestigd: !!(u && r.bevestigd(u)), euro: valutaVan({ valuta: w.valuta, prijs: w.prijs, titel: w.winkel, url: u }) === 'EUR' };
+    }).filter(function (w) { return w.prijs > 0 && w.winkel && w.euro && !uitTweedehands(w.url); }).slice(0, 3).map(function (w) { delete w.euro; return w; });
     var p = {
       productnaam: kortTekst(j.productnaam, 160), categorie: kortTekst(j.categorie, 60),
       nieuwprijs: num(j.nieuwprijs) > 0 ? num(j.nieuwprijs) : null, nieuwprijs_bron: kortTekst(j.nieuwprijs_bron, 160),
@@ -750,7 +777,7 @@
       controles: afgeleid ? ['De verwachte verkoopprijs is afgeleid van ' + afgeleid + '. Controleer hem zelf via de knoppen hieronder.'] : []
     };
     // Eigen controle van het AI-antwoord tegen de gevonden advertenties
-    var prijzen = lijst.map(function (a) { return a.prijs; }).sort(function (a, b) { return a - b; });
+    var prijzen = inEuro.map(function (a) { return a.prijs; }).sort(function (a, b) { return a - b; });
     if (prijzen.length >= 3) {
       var n = prijzen.length;
       var mid = n % 2 ? prijzen[(n - 1) / 2] : (prijzen[n / 2 - 1] + prijzen[n / 2]) / 2;
@@ -1018,6 +1045,8 @@
     ads.forEach(function (a) {
       var t = toetsEisen(a.titel, e);
       a.past = t.past; a.afkeur = t.past === false ? (/^ander modeljaar/.test(t.reden) ? 'ander modeljaar' : 'ander merk, type of uitvoering') : null; a.afkeur_detail = t.past === false ? t.reden : null;
+      a.valuta = valutaVan(a);
+      if (a.past !== false && a.valuta !== 'EUR') { a.past = false; a.afkeur = 'andere valuta'; a.afkeur_detail = a.valuta === '?' ? 'buitenlandse advertentie, het bedrag is waarschijnlijk niet in euro' : 'de prijs is in ' + a.valuta + ', niet in euro'; }
       if (a.past !== false) { var r = afkeurReden(a, ctx, nu); if (r) { a.past = false; a.afkeur = r.reden; a.afkeur_detail = r.detail; } }
     });
     var afgekeurd = {};
@@ -1317,7 +1346,7 @@
     nietOpenen: nietOpenen, marktplaatsLinks: marktplaatsLinks, MAX_FOTOS: MAX_FOTOS,
     normKenteken: normKenteken, kentekenMetStreepjes: kentekenMetStreepjes, vindKenteken: vindKenteken, normRdw: normRdw, rdwOpzoeken: rdwOpzoeken,
     gewogenMediaan: gewogenMediaan, leeftijdGewicht: leeftijdGewicht, linkSoort: linkSoort, apiFout: apiFout, isToolFout: isToolFout, vraagClaude: vraagClaude,
-    kostenVanPagina: kostenVanPagina, leesKavelpagina: leesKavelpagina, zoekPrijzen: zoekPrijzen, schatPrijzen: schatPrijzen, normPrijzen: normPrijzen,
+    kostenVanPagina: kostenVanPagina, leesKavelpagina: leesKavelpagina, zoekPrijzen: zoekPrijzen, schatPrijzen: schatPrijzen, normPrijzen: normPrijzen, valutaVan: valutaVan,
     bepaalProduct: bepaalProduct, berekenBetrouwbaarheid: berekenBetrouwbaarheid, defectWoord: defectWoord, herstelLinks: herstelLinks, isTypecode: isTypecode, isSpecMaat: isSpecMaat, partijWoord: partijWoord, chipsVan: chipsVan, toetsEisen: toetsEisen, matchEisen: matchEisen, bepaalHerkenning: bepaalHerkenning, analyseer: analyseer, defectWaarschuwing: defectWaarschuwing, ongetestWaarschuwing: ongetestWaarschuwing
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

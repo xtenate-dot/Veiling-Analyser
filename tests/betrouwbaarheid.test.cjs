@@ -552,5 +552,31 @@ t('Oude advertenties tellen minder zwaar mee (gewogen mediaan)', () => {
   assert.strictEqual(r.oude_advertenties, 1);
   assert.ok(r.mediaan_gewogen > 0 && r.mediaan_gewogen <= 220, r.mediaan_gewogen);
 });
+t('Andere valuta: telt nooit mee, wordt niet omgerekend en niet als euro getoond', () => {
+  assert.strictEqual(K.valutaVan({ prijs: 200, url: 'https://www.marktplaats.nl/v/x' }), 'EUR');
+  assert.strictEqual(K.valutaVan({ prijs: 200, valuta: 'EUR', url: 'https://www.ebay.nl/itm/1' }), 'EUR');
+  assert.strictEqual(K.valutaVan({ prijs: 200, valuta: 'EUR', url: 'https://www.ebay.de/itm/1' }), 'EUR');
+  assert.strictEqual(K.valutaVan({ prijs: 1777, valuta: 'USD' }), 'USD');
+  assert.strictEqual(K.valutaVan({ prijs: 'US$1777' }), 'USD');
+  assert.strictEqual(K.valutaVan({ prijs: '£50' }), 'GBP');
+  assert.strictEqual(K.valutaVan({ prijs: 1777, valuta: 'EUR', titel: 'Lift (prijs in USD, VS)' }), '?');
+  assert.strictEqual(K.valutaVan({ prijs: 1777, url: 'https://www.ebay.com/itm/1' }), '?');
+  const r = { bevestigd: () => true, bronnen: [], zoekvragen: [] };
+  const a = (titel, prijs, valuta, site) => ({ platform: site === 'marktplaats.nl/v' ? 'Marktplaats' : 'eBay', titel, prijs, valuta, soort: 'vraagprijs', url: 'https://www.' + site + '/' + encodeURIComponent(titel) });
+  const nl = [180, 200, 220].map((p, i) => a('DeWalt DCD791 nr ' + i, p, 'EUR', 'marktplaats.nl/v'));
+  const us = [900, 1000, 1100].map((p, i) => a('DeWalt DCD791 us ' + i, p, 'USD', 'ebay.com/itm'));
+  const p = K.normPrijzen({ marktplaats: { laag: 180, gemiddeld: 200, hoog: 220 }, ebay: { gemiddeld: 1000 }, tweedehands: nl.concat(us) }, r, true);
+  assert.strictEqual(p.mediaan_advertenties, 200); assert.strictEqual(p.ebay, null); assert.strictEqual(p.tweedehands.length, 6);
+  const b = K.berekenBetrouwbaarheid(p, pagina, 'DeWalt DCD791', '', nu);
+  assert.strictEqual(b.aantal_passend, 3);
+  assert.ok(p.tweedehands.slice(3).every(x => x.past === false && x.afkeur === 'andere valuta' && x.valuta === 'USD'));
+  // Alleen dollars: geen afgeleide verkoopprijs, en nooit genoeg bewijs
+  assert.throws(() => K.normPrijzen({ tweedehands: us }, r, true));
+  const alleenUs = K.normPrijzen({ marktplaats: { gemiddeld: 900 }, tweedehands: us }, r, true);
+  assert.strictEqual(K.berekenBetrouwbaarheid(alleenUs, pagina, 'DeWalt DCD791', '', nu).niveau, 'onvoldoende');
+  // Een nieuwprijs in dollars vervalt
+  assert.strictEqual(K.normPrijzen({ nieuwprijs: 99, nieuwprijs_bron: 'Amazon, 99 USD', marktplaats: { gemiddeld: 50 }, tweedehands: [] }, r, true).nieuwprijs, null);
+});
 console.log(n + ' tests ok');
+
 

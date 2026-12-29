@@ -1263,6 +1263,13 @@ function adviesInfo(a) {
   if (a === 'twijfel') return { key: 'twijfel', label: 'Twijfel', tekst: 'Dit kavel is een grensgeval. Controleer de marktprijs zelf voordat je biedt.' };
   return { key: 'wacht', label: 'Niet geanalyseerd', tekst: '' };
 }
+// Prijs van een gevonden advertentie in de eigen valuta; '?' = waarschijnlijk geen euro, dan liever geen bedrag
+function advPrijs(x) {
+  if (!x.valuta || x.valuta === 'EUR') return fmt(x.prijs);
+  if (x.valuta === '?') return '–';
+  var teken = { USD: '$', GBP: '£' }[x.valuta];
+  return (teken || esc(x.valuta) + ' ') + Math.round(x.prijs).toLocaleString('nl-NL');
+}
 function vertrouwenInfo(v) {
   if (v === 'hoog') return { label: 'Hoog', cls: 'pos' };
   if (v === 'middel') return { label: 'Gemiddeld', cls: 'warn' };
@@ -1747,7 +1754,7 @@ function toonAnalyseResultaat(d, behoudScroll) {
         var telt = x.past === false ? '<br><span class="neg-tekst">Telt niet mee: ' + esc(x.afkeur_detail || x.afkeur || '') + '</span>' : '';
         var zoekp = x.link_soort === 'zoekpagina';
         h += '<tr><td>' + bronLink(x.url, zoekp ? 'Bekijk resultaten op ' + (x.platform || 'de site') : (x.titel || x.platform || 'Advertentie'), pr.live ? x.bevestigd : undefined) +
-          '<small>' + esc([zoekp ? 'Zoekpagina' + (x.titel ? ': ' + x.titel : '') : null, x.platform, x.soort === 'verkocht' ? (x.verkocht_onbevestigd ? 'verkocht (niet bevestigd)' : 'verkocht') : 'vraagprijs', x.staat].filter(Boolean).join(' · ')) + telt + '</small></td><td>' + fmt(x.prijs) + '</td></tr>';
+          '<small>' + esc([zoekp ? 'Zoekpagina' + (x.titel ? ': ' + x.titel : '') : null, x.platform, x.soort === 'verkocht' ? (x.verkocht_onbevestigd ? 'verkocht (niet bevestigd)' : 'verkocht') : 'vraagprijs', x.staat].filter(Boolean).join(' · ')) + telt + '</small></td><td>' + advPrijs(x) + '</td></tr>';
       });
       h += '</tbody></table>';
       if (pr.mediaan_advertenties) h += '<div class="help">Mediaan van deze advertenties: ' + fmt(pr.mediaan_advertenties) + '. Vraagprijzen liggen meestal hoger dan wat er echt betaald wordt.</div>';
