@@ -345,7 +345,7 @@ h1,h2,h3,h4{font-family:var(--ff-d);letter-spacing:-.015em;font-weight:650}
 
 .ctable{width:100%;border-collapse:collapse;font-size:14.5px}
 .ctable td{padding:9px 0;border-bottom:1px solid var(--line)}
-.ctable td:last-child{text-align:right;font-weight:600}
+.ctable td:last-child{text-align:right;font-weight:600;white-space:nowrap;padding-left:12px}
 .ctable td small{display:block;font-size:12.5px;color:var(--ink-3);font-weight:400}
 .ctable .tot td{border-bottom:none;border-top:2px solid var(--ink);padding-top:12px;font-size:16px;font-weight:700}
 .ctable .tot td:first-child{font-weight:700}

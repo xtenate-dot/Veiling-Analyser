@@ -271,6 +271,7 @@
   var PAGINA_REGELS =
     'Regels:\n' +
     '- Verzin niets. Wat niet op de pagina staat is null.\n' +
+    '- Staat bij dit kavel dat het niet getest is of dat de werking onbekend is, neem die woorden dan letterlijk op in staat_toelichting.\n' +
     '- btw_regeling: "volledig" als er btw over het bod (hamerprijs) én het opgeld komt; "opgeld" als er geen btw over het bod komt (margeregeling / bijzondere regeling gebruikte goederen) en wel btw bovenop het opgeld; "geen" als er geen btw bijkomt omdat het opgeld al inclusief btw is of de btw verlegd/0% is; anders "onbekend".\n' +
     '- Zet btw_regeling alleen op "opgeld" of "geen" als de pagina dat letterlijk zegt (bijvoorbeeld het woord margeregeling) en citeer die zin woordelijk in bron. Staat het er niet letterlijk, gebruik dan "onbekend"; de app neemt dan het standaardtarief van het veilinghuis.\n' +
     '- opgeld_pct is het percentage zoals het bij die btw_regeling klopt (bij "geen" inclusief btw).\n' +
@@ -1121,6 +1122,15 @@
     return 'Dit kavel is ' + pagina.staat + ', maar de app weet niet hoeveel lager de prijs dan bij een werkend exemplaar ligt. Controleer de verkoopwaarde zelf.';
   }
 
+  // Niet getest is geen defect (de prijs rekent er niet anders om), maar de koper moet het wel weten voor hij biedt
+  var ONGETEST_RE = /\bongeteste?\b|\bniet (?:\w+ ){0,2}getest\b|\bniet (?:kunnen|worden) testen\b|\bwerking (?:is )?onbekend\b/i;
+  function ongetestWaarschuwing(pagina, extra) {
+    var p = pagina || {};
+    var tekst = [p.titel, p.staat_toelichting].concat(p.opmerkingen || [], extra || '').join(' \n ');
+    if (!ONGETEST_RE.test(tekst)) return null;
+    return 'Dit kavel is niet getest of de werking is onbekend. De verwachte verkoopprijs gaat daar niet vanzelf van omlaag: houd rekening met een defect of controleer het op de kijkdag.';
+  }
+
   // ── Volledige analyse ──────────────────────────────────────────────────────
   // input: { url, extra, hergebruik }
   // deps:  { anthropic, haalPagina?, modelPagina, modelPrijzen, cacheLees?(sleutel), cacheSchrijf?(sleutel, prijzen), opStap?(n) }
@@ -1270,6 +1280,8 @@
     if (prijzen && prijzen.model_info && prijzen.model_info.uitgevoerd && prijzen.model_info.gekozen === prijzen.model_info.naar) waarschuwingen.push('Het eerste prijsonderzoek was onzeker. Daarom is met een grondiger AI-model opnieuw gezocht; deze uitkomst komt daarvan.');
     var defectTekst = defectWaarschuwing(pagina, prijzen);
     if (defectTekst) waarschuwingen.push(defectTekst);
+    var ongetestTekst = ongetestWaarschuwing(pagina, extra);
+    if (ongetestTekst) waarschuwingen.push(ongetestTekst);
     if (deps.opStap) deps.opStap(3);
     return {
       pagina: pagina, prijzen: prijzen, product: product, herkenning: herkenning, waarschuwingen: waarschuwingen,
@@ -1286,6 +1298,6 @@
     normKenteken: normKenteken, kentekenMetStreepjes: kentekenMetStreepjes, vindKenteken: vindKenteken, normRdw: normRdw, rdwOpzoeken: rdwOpzoeken,
     gewogenMediaan: gewogenMediaan, leeftijdGewicht: leeftijdGewicht, linkSoort: linkSoort, apiFout: apiFout, isToolFout: isToolFout, vraagClaude: vraagClaude,
     kostenVanPagina: kostenVanPagina, leesKavelpagina: leesKavelpagina, zoekPrijzen: zoekPrijzen, schatPrijzen: schatPrijzen, normPrijzen: normPrijzen,
-    bepaalProduct: bepaalProduct, berekenBetrouwbaarheid: berekenBetrouwbaarheid, defectWoord: defectWoord, herstelLinks: herstelLinks, isTypecode: isTypecode, isSpecMaat: isSpecMaat, partijWoord: partijWoord, chipsVan: chipsVan, toetsEisen: toetsEisen, matchEisen: matchEisen, bepaalHerkenning: bepaalHerkenning, analyseer: analyseer, defectWaarschuwing: defectWaarschuwing
+    bepaalProduct: bepaalProduct, berekenBetrouwbaarheid: berekenBetrouwbaarheid, defectWoord: defectWoord, herstelLinks: herstelLinks, isTypecode: isTypecode, isSpecMaat: isSpecMaat, partijWoord: partijWoord, chipsVan: chipsVan, toetsEisen: toetsEisen, matchEisen: matchEisen, bepaalHerkenning: bepaalHerkenning, analyseer: analyseer, defectWaarschuwing: defectWaarschuwing, ongetestWaarschuwing: ongetestWaarschuwing
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

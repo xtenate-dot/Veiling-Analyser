@@ -47,6 +47,9 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
   // 2. 0 ingevuld: bewust geen kosten, ondanks de instelling → €45
   k = await analyse('https://www.testveiling.nl/kavel/89', '0');
   check('0 ingevuld: geen verkoopkosten, ondanks standaard €10', k.verkoopkosten === 0 && k.maxBod === 45, [k.verkoopkosten, k.maxBod]);
+  const uitslag = await page.textContent('#analyse-result');
+  check('Bij €0: uitslag zegt dat verkoopkosten niet zijn meegeteld', /niet meegeteld/.test(uitslag) && /Zonder verkoop- en verzendkosten/.test(uitslag));
+  check('Uitslag waarschuwt btw-plichtige ondernemers', /Btw-plichtige ondernemer\?/.test(uitslag));
   // 3. Leeg: standaardinstelling €10 → (64 − 10) / 1,4157 = 38,1 → €38
   k = await analyse('https://www.testveiling.nl/kavel/90');
   check('Leeg: de standaardinstelling (€10) geldt', k.verkoopkosten == null && k.maxBod === 38, [k.verkoopkosten, k.maxBod]);

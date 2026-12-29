@@ -35,4 +35,13 @@ t('meer kosten geven nooit een hoger maximaal bod', () => {
 t('als de kosten de opbrengst overtreffen is het maximale bod 0, nooit negatief', () => {
   assert.strictEqual(K.bodVoorTotaal(100 * 0.8 - K.verkoopKostenTotaal(100, { reparatie: 500 }), T), 0);
 });
+t('niet getest of werking onbekend geeft een waarschuwing, maar telt niet als defect', () => {
+  for (const x of ['Ongetest', 'ongeteste boormachine', 'Niet getest', 'niet op werking getest', 'Werking onbekend', 'niet kunnen testen']) {
+    assert.ok(K.ongetestWaarschuwing({ titel: x }, ''), x);
+    assert.strictEqual(K.defectWoord(x), null, x);
+  }
+  for (const x of ['Getest en werkend', 'volledig getest', 'niet gebruikt']) assert.strictEqual(K.ongetestWaarschuwing({ titel: x }, ''), null, x);
+  assert.ok(K.ongetestWaarschuwing(null, 'ongetest'));
+  assert.ok(K.ongetestWaarschuwing({ staat_toelichting: 'niet getest' }, ''));
+});
 console.log(n + ' tests ok');

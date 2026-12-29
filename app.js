@@ -1683,15 +1683,16 @@ function toonAnalyseResultaat(d, behoudScroll) {
     h += '<div class="metrics">';
     h += '<div class="metric"><div class="metric-l">Verwachte verkoop</div><div class="metric-v">' + fmt(gem) + '</div><div class="metric-s">' + (partijGeschat(d) ? partijGeschat(d) + ' × ' + fmt(partijPerStuk(d)) + ' × ' + Math.round(PARTIJ_FACTOR * 100) + '% (schatting)' : d.controle && d.controle.partij ? d.controle.partij.aantal + ' × ' + fmt(d.controle.partij.per_stuk) + (d.controle.partij.verkocht_pct ? ' × ' + d.controle.partij.verkocht_pct + '%' : '') : d.controle ? 'Door jou gecontroleerd' : d.prijzen && d.prijzen.live ? 'Op basis van echte advertenties' : 'Schatting') + '</div></div>';
     h += '<div class="metric"><div class="metric-l">Totale kosten</div><div class="metric-v">' + fmt(k.totaal) + '</div><div class="metric-s">Incl. veilingkosten en btw</div></div>';
-    h += '<div class="metric"><div class="metric-l">Verwachte winst</div><div class="metric-v ' + margeCls + '">' + fmtS(k.marge) + '</div><div class="metric-s">' + (vkst ? 'Na ' + fmt(vkst) + ' verkoopkosten' : 'Verkoop min kosten') + '</div></div>';
+    h += '<div class="metric"><div class="metric-l">Verwachte winst</div><div class="metric-v ' + margeCls + '">' + fmtS(k.marge) + '</div><div class="metric-s">' + (vkst ? 'Na ' + fmt(vkst) + ' verkoopkosten' : 'Zonder verkoop- en verzendkosten') + '</div></div>';
     h += '<div class="metric"><div class="metric-l">Marge</div><div class="metric-v ' + margeCls + '">' + pct + '%</div><div class="metric-s">Van de verkoopprijs (doel ' + pctTxt(doelPct()) + '%)</div></div>';
     h += '</div>';
     h += kostenBalk(k, gem);
     h += '<table class="ctable"><tbody>' + kostenRijen(k);
     h += '<tr class="sub"><td>Verwachte verkoopprijs</td><td>' + fmtC(gem) + '</td></tr>';
-    if (vkst) h += '<tr class="sub"><td>&minus; Verkoopkosten<small>Verzending, platform- of andere kosten bij doorverkoop</small></td><td>' + fmtC(vkst) + '</td></tr>';
+    h += '<tr class="sub"><td>&minus; Verkoopkosten<small>' + (vkst ? 'Verzending, platform- of andere kosten bij doorverkoop' : 'Verzending, platform- en andere kosten bij doorverkoop zijn niet meegeteld') + '</small></td><td>' + fmtC(vkst) + '</td></tr>';
     h += '<tr class="res"><td>Verwachte winst</td><td class="' + margeCls + '">' + fmtSC(k.marge) + '</td></tr>';
     h += '</tbody></table>';
+    h += '<p class="help btw-melding">Btw-plichtige ondernemer? De btw die je over je verkoop afdraagt is niet meegerekend: je winst valt lager uit, en bij margekavels is ook het maximale bod te hoog. Met de kleineondernemersregeling (KOR) geldt dit niet.</p>';
   } else if (d.kosten) {
     h += '<table class="ctable"><tbody>' + kostenRijen(d.kosten) + '</tbody></table>';
     h += '<div class="note">' + ic('alert') + '<span>' + (ond ? 'Verkoopprijs en marge worden pas getoond nadat je onder Prijzen controleren de opbrengst per stuk hebt ingevuld.' : 'Er is geen verkoopprijs bekend, dus de marge kan niet worden berekend.') + '</span></div>';

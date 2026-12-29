@@ -522,6 +522,7 @@ const REKENEN = pagina({
 
   <h2>5. Particulier of handelaar: wie verkoopt maakt uit</h2>
   <p>Hetzelfde kavel levert niet voor iedereen hetzelfde op. Een handelaar met een vaste klantenkring, een showroom of garantie kan vaak meer vragen dan een particulier. Verkoop je juist aan een handelaar, opkoper of als inruil, dan krijg je meestal minder. De app rekent met de verkoop van particulier aan particulier, omdat dat voor iedereen het eerlijkste vergelijkingspunt is.</p>
+  <p><b>Btw-plichtige ondernemer?</b> De app rekent niet met de btw die je over je verkoop afdraagt. Je winst valt dan lager uit dan getoond, en bij margekavels is ook het maximale bod te hoog. Met de kleineondernemersregeling (KOR) geldt dit niet. Twijfel je, vraag het je boekhouder.</p>
   <p>Weet je uit ervaring dat jij meer of minder haalt? Pas de verwachte verkoopprijs bij het kavel dan zelf aan. Het maximale bod rekent direct mee.</p>
 
   <h2>6. Een hulpmiddel, geen garantie</h2>
