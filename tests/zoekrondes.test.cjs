@@ -203,10 +203,12 @@ let n = 0; const t = async (naam, f) => { await f(); n++; console.log('ok -', na
     const html = '<title>Kavel</title><p>' + 'Patiëntenlift, gebruikt. '.repeat(30) + '</p><script id="__NEXT_DATA__" type="application/json">{"auction":{"minEndDate":1799838000}}</script>';
     const tekst = K.htmlNaarTekst(html, 'https://www.troostwijkauctions.com/l/x', 24000);
     assert.ok(tekst.includes('sluiten vanaf: 2027-01-13T11:00:00.000Z'), tekst.slice(0, 200));
-    const lees = (velden, pagina) => K.leesKavelpagina('https://www.troostwijkauctions.com/l/x', '', basis(async () => antwoord(JSON.stringify(Object.assign({ gevonden: true, titel: 'Lift' }, velden)), usage(10, 10, 0)), { haalPagina: async () => pagina }));
+    let gevraagd = '';
+    const lees = (velden, pagina) => K.leesKavelpagina('https://www.troostwijkauctions.com/l/x', '', basis(async (body) => { gevraagd = JSON.stringify(body); return antwoord(JSON.stringify(Object.assign({ gevonden: true, titel: 'Lift' }, velden)), usage(10, 10, 0)); }, { haalPagina: async () => pagina }));
     for (const velden of [{ sluit: null, sluit_iso: null }, { sluit: '13 jan 12:00', sluit_iso: '2027-01-13T12:00:00+01:00' }]) {
       const p = await lees(velden, tekst);
       assert.strictEqual(p.sluit_iso, null); assert.ok(/^vanaf .*13 jan.*12:00/.test(p.sluit), p.sluit);
+      assert.ok(gevraagd.includes('Patiëntenlift') && !gevraagd.includes('sluiten vanaf'), 'de AI krijgt de regel niet');
     }
     // Staat de tijd van het kavel zelf er wel, dan gaat die voor
     const eigen = await lees({ sluit: '13 jan 13:40', sluit_iso: '2027-01-13T13:40:00+01:00' }, tekst);
