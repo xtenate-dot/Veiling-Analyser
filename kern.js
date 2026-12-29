@@ -432,13 +432,17 @@
     var paginaTekst = null;
     var beelden = fotoBlokken(fotos);
     if (url && deps.haalPagina) { try { paginaTekst = await deps.haalPagina(url); } catch (e) { paginaTekst = null; } }
+    // De starttijd van de sluitingen leest de code zelf; de AI krijgt die regel niet, anders schrijft hij er een technische opmerking over
+    var VANAF_RE = /^Kavels van deze veiling sluiten vanaf: (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)\n?/m;
+    var vanafIso = (String(paginaTekst || '').match(VANAF_RE) || [])[1] || null;
+    if (vanafIso) paginaTekst = paginaTekst.replace(VANAF_RE, '');
     var bruikbaar = paginaTekst && paginaTekst.replace(/\s+/g, ' ').length > 400;
     var system = 'Je leest veilingkavels voor een Nederlandse opkoper. Vandaag is ' + vandaag() + '. Antwoord uitsluitend met één geldig JSON-object, zonder markdown en zonder tekst ervoor of erna.\n\n' +
       (beelden.length ? 'Er zijn ' + beelden.length + ' foto\'s van het kavel meegestuurd. Gebruik ze om merk, model, uitvoering en staat te herkennen. Zet in foto.herkend kort wat je op de foto\'s ziet en in foto.gebreken alleen gebreken die duidelijk zichtbaar zijn (krassen, deuken, breuk, ontbrekende onderdelen). Je ziet niet elk detail: schrijf niets wat je niet zeker ziet.\n\n' : '') +
       (!url ? 'Er is geen kavelpagina; werk met de foto\'s en de opmerking van de koper. Laat velden die je niet kunt zien op null.\n\n' : bruikbaar
         ? 'De inhoud van de kavelpagina staat in het bericht. Staan de veilingkosten er niet in en staat er een link naar voorwaarden of kosten bij, open die dan met web_fetch (hooguit één pagina).\n\n'
         : 'Werkwijze: open de kavelpagina met web_fetch. Staan de veilingkosten er niet op, open dan op dezelfde site de voorwaarden of kosteninformatie van deze veiling (hooguit één extra pagina). Lukt openen niet, zoek dan met web_search op het kavelnummer of de titel.\n\n') +
-      PAGINA_REGELS + '\n- sluit_iso: sluitingsmoment van dit kavel als ISO 8601 met tijdzone als dat op de pagina staat, anders null. "Kavels van deze veiling sluiten vanaf" is niet het sluitingsmoment van dit kavel: gebruik dat niet voor sluit of sluit_iso.';
+      PAGINA_REGELS + '\n- sluit_iso: sluitingsmoment als ISO 8601 met tijdzone als dat op de pagina staat, anders null.';
     var prompt = (url ? 'Kavelpagina: ' + url + '\n' : '') + (extra ? 'Opmerking van de koper (gaat voor de pagina): ' + extra + '\n' : '') +
       (bruikbaar ? '\n--- Inhoud van de pagina ---\n' + paginaTekst + '\n--- Einde ---\n' : '') +
       '\nVul dit JSON-object in:\n' + PAGINA_JSON + (beelden.length ? '\nVoeg toe: "foto":{"herkend":"","gebreken":[]}' : '');
@@ -457,7 +461,6 @@
     var sluitIso = typeof j.sluit_iso === 'string' && !isNaN(Date.parse(j.sluit_iso)) ? new Date(j.sluit_iso).toISOString() : null;
     var sluitTekst = kortTekst(j.sluit == null ? '' : String(j.sluit), 60);
     // Geen eigen sluitingstijd gevonden: toon vanaf wanneer de veiling sluit, maar zet geen exacte tijd (anders meldt de app te vroeg dat het kavel gesloten is)
-    var vanafIso = (String(paginaTekst || '').match(/^Kavels van deze veiling sluiten vanaf: (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)$/m) || [])[1] || null;
     if (vanafIso && (!sluitIso || sluitIso === vanafIso)) { sluitIso = null; sluitTekst = sluitVanafTekst(vanafIso); }
     return {
       gevonden: j.gevonden !== false,
