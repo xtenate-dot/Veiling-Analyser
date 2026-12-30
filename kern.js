@@ -295,7 +295,7 @@
     '- Verzin niets. Wat niet op de pagina staat is null.\n' +
     '- Staat bij dit kavel dat het niet getest is of dat de werking onbekend is, neem die woorden dan letterlijk op in staat_toelichting.\n' +
     '- btw_regeling: "volledig" als er btw over het bod (hamerprijs) én het opgeld komt; "opgeld" als er geen btw over het bod komt (margeregeling / bijzondere regeling gebruikte goederen) en wel btw bovenop het opgeld; "geen" als er geen btw bijkomt omdat het opgeld al inclusief btw is of de btw verlegd/0% is; anders "onbekend".\n' +
-    '- Zet btw_regeling alleen op "opgeld" of "geen" als de pagina dat letterlijk zegt (bijvoorbeeld het woord margeregeling) en citeer die zin woordelijk in bron. Staat het er niet letterlijk, gebruik dan "onbekend"; de app neemt dan het standaardtarief van het veilinghuis.\n' +
+    '- Zet btw_regeling alleen op "opgeld" of "geen" als de pagina dat letterlijk zegt (bijvoorbeeld margeregeling, margevoertuig, margeproduct of "geen btw over uw bod") en citeer in bron alleen die ene zin, woordelijk. Staat het er niet letterlijk, gebruik dan "onbekend"; de app neemt dan het standaardtarief van het veilinghuis.\n' +
     '- opgeld_pct is het percentage zoals het bij die btw_regeling klopt (bij "geen" inclusief btw).\n' +
     '- vaste_kosten: vast bedrag per kavel in euro vóór btw (bij btw_regeling "geen" inclusief btw). Niet gevonden: null.\n' +
     '- Merknamen staan in veilingtitels vaak verkeerd gespeld of afgekort (bijvoorbeeld "Klauk" is Klauke, "Makitta" is Makita). Vul bij merk en zoekterm de juiste schrijfwijze in als je die zeker weet.\n' +
@@ -420,18 +420,26 @@
   // Kosten van de kavelpagina. Een afwijkende btw-regeling (margeregeling of geen btw) wordt alleen overgenomen als de pagina
   // dat letterlijk zegt: de aangehaalde bron moet zelf een regelingswoord bevatten én echt in de paginatekst staan.
   // Anders geldt het standaardtarief van het veilinghuis (volledig: btw over bod plus opgeld).
-  var REGELING_WOORDEN = /margeregeling|marge-regeling|marge regeling|margegoederen|bijzondere regeling|gebruikte goederen|geen btw|btw[- ]vrij|vrijgesteld van btw|niet btw[- ]plichtig/i;
+  var REGELING_WOORDEN = /margeregeling|marge-regeling|marge regeling|margegoed(?:eren)?|marge ?voertuig|marge ?product|bijzondere regeling|gebruikte goederen|geen btw|btw[- ]vrij|vrijgesteld van btw|niet btw[- ]plichtig/i;
   function normTekst(t) { return String(t || '').toLowerCase().replace(/[\u2018\u2019\u201c\u201d"'`]/g, '').replace(/\s+/g, ' ').trim(); }
   function regelingBewezen(kost, paginaTekst) {
-    var bron = normTekst(kost && kost.bron).replace(/^\W+|\W+$/g, '').replace(/\.\.\.|\u2026/g, '');
-    if (!bron || bron.length < 8 || !REGELING_WOORDEN.test(bron) || !paginaTekst) return false;
-    var tekst = normTekst(paginaTekst);
-    return tekst.indexOf(bron) !== -1 && REGELING_WOORDEN.test(tekst);
+    return !!paginaTekst && bewezenZinnen(kost, paginaTekst).length > 0;
   }
+  // De bron kan meer citaten bevatten ('Kavelpagina: "..." Voorwaarden: "..."'): elk citaat en elke zin telt apart.
+  // Terug komen alleen de stukken met een regelingswoord die letterlijk op de kavelpagina staan.
+  function bewezenZinnen(kost, paginaTekst) {
+    var ruw = String((kost && kost.bron) || ''), tekst = normTekst(paginaTekst);
+    var stukken = [ruw].concat(ruw.split(/["\u201c\u201d]/), ruw.split(/["\u201c\u201d]|[.!?;]\s+/));
+    return stukken.map(function (s) { return normTekst(s).replace(/^\W+|\W+$/g, '').replace(/\.\.\.|\u2026/g, ''); })
+      .filter(function (s) { return s.length >= 8 && REGELING_WOORDEN.test(s) && tekst.indexOf(s) !== -1; });
+  }
+  var MARGE_LETTERLIJK = /^(?!.*\b(?:geen|niet)\b.{0,12}\bmarge).*(?:\bmarge ?(?:voertuig|product)\b|\bgeen btw over (?:uw|je|het) bod\b)/i;
   function kostenVanPagina(kost, paginaTekst) {
     kost = kost || {};
     var regeling = REGELINGEN[kost.btw_regeling] ? kost.btw_regeling : null;
     var opgeld = num(kost.opgeld_pct), vast = num(kost.vaste_kosten), onbewezen = false;
+    // Zegt de aangehaalde zin letterlijk dat er geen btw over het bod komt, dan geldt dat, ook als de AI de regeling zelf niet invulde
+    if ((!regeling || regeling === 'volledig') && paginaTekst && bewezenZinnen(kost, paginaTekst).some(function (z) { return MARGE_LETTERLIJK.test(z); })) regeling = 'opgeld';
     if (regeling && regeling !== 'volledig' && !regelingBewezen(kost, paginaTekst)) {
       // Bij "geen" zijn opgeld en vaste kosten inclusief btw opgegeven: die kunnen we dan niet gebruiken
       if (regeling === 'geen') { opgeld = null; vast = null; }

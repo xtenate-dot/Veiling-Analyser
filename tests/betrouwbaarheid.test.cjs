@@ -515,6 +515,14 @@ t('fase 3: nieuwprijs van een tweedehandssite wordt genegeerd; winkels met beves
   const p3 = K.normPrijzen({ nieuwprijs: 200, nieuwprijs_url: 'https://www.coolblue.nl/p/1', marktplaats: { gemiddeld: 100 }, tweedehands: [] }, r, true);
   assert.ok(p3.controles.some(c => /minder dan twee winkels/.test(c)));
 });
+t('Btw-regeling: margevoertuig met twee citaten achter elkaar (echt kavel HNVI)', () => {
+  const pagina = 'Margeproduct opgeld + 0% BTW VOLKSWAGEN Kever type 113. Het betreft een margevoertuig. U betaalt geen BTW over uw bod, enkel over de veilingkosten.';
+  const bron = 'Kavelpagina: "Het betreft een margevoertuig. U betaalt geen BTW over uw bod, enkel over de veilingkosten." Voorwaarden HNVI: "Biedingen vinden plaats exclusief 19% opgeld en exclusief BTW ( in de meeste gevallen 21% )."';
+  for (const r of ['opgeld', 'onbekend', 'volledig']) assert.strictEqual(K.kostenVanPagina({ opgeld_pct: 19, btw_pct: 21, btw_regeling: r, bron }, pagina).btw_regeling, 'opgeld', r);
+  // Staat de zin niet op de pagina, of staat er juist dat het geen margeproduct is, dan verandert er niets
+  assert.strictEqual(K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'opgeld', bron }, 'Opgeld 19% excl. btw').btw_regeling, null);
+  assert.strictEqual(K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'volledig', bron: 'Dit is geen margeproduct.' }, 'Dit is geen margeproduct. Opgeld 19%.').btw_regeling, 'volledig');
+});
 t('Btw-regeling van de pagina: margeregeling alleen met letterlijke bron in de paginatekst', () => {
   const pagina = 'Kavel 5. Dit kavel wordt verkocht onder de margeregeling. Opgeld 19%.';
   const ok = K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'opgeld', bron: 'verkocht onder de margeregeling' }, pagina);
