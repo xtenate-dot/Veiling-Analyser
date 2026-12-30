@@ -235,7 +235,7 @@ function toonAccount() {
   var h = '<div class="acc-plan"><b>' + esc(a.plan_naam) + '</b><span class="kc-meta">' + esc(a.email) + '</span></div>';
   h += '<div class="acc-saldo"><b class="' + (vol ? 'neg' : '') + '">' + nog + '</b><span>' + (nog === 1 ? 'analyse' : 'analyses') + ' te gebruiken</span></div>';
   var uitleg = [];
-  if (a.limiet > 0) uitleg.push(Math.max(0, a.limiet - a.gebruikt) + ' van de ' + a.limiet + ' van je abonnement deze maand');
+  if (a.limiet > 0) uitleg.push(Math.max(0, a.limiet - a.gebruikt) + ' van de ' + a.limiet + ' van je abonnement' + (a.teller_vernieuwt ? ' (nieuwe teller op ' + new Date(a.teller_vernieuwt).toLocaleDateString('nl-NL') + ')' : ''));
   if (a.tegoed > 0 || a.limiet === 0) uitleg.push((a.tegoed || 0) + ' tegoed dat niet verloopt');
   h += '<div class="help" style="margin:0">' + esc(uitleg.join(' en ')) + '.' +
     (a.periode_einde && a.plan !== 'gratis' ? (a.abonnement_stopt ? ' Je abonnement is opgezegd en loopt tot ' + new Date(a.periode_einde).toLocaleDateString('nl-NL') + '. Daarna stopt het en betaal je niets meer.' : ' Je abonnement loopt tot ' + new Date(a.periode_einde).toLocaleDateString('nl-NL') + ' en wordt automatisch verlengd.') : '') +
