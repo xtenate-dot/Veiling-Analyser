@@ -888,9 +888,10 @@
   // Vanaf 25 jaar oud (oldtimer) zijn er weinig advertenties: dan mag het bouwjaar verder afwijken en de motoruitvoering verschillen
   var OLDTIMER_JAREN = 25;
   var CARROSSERIE_RE = /\b(cabrio|cabriolet|convertible|roadster)\b/;
-  var PROJECT_RE = /\b(restauratie ?project|restauratie ?object|project ?auto|opknapper|opknap ?project|schuurvondst|barn ?find|te restaureren|casco)\b/;
+  var PROJECT_RE = /\b(\w*project|project ?auto|restauratie ?object|opknapper|schuurvondst|barn ?find|te restaureren|casco)\b/;
+  function zonderGeenProject(t) { return t.replace(/\bgeen (\w*project|opknapper)\b/g, ' '); }
   var SCHAALMODEL_RE = /\b(schaalmodel|modelauto|miniatuur|speelgoed|1[:\/ ](18|24|43|64|87))\b/;
-  var GEEN_MODELNAAM = /^(benzine|diesel|elektrisch|hybride|automaat|handgeschakeld|oldtimer|klassieker|youngtimer|cabrio|cabriolet|convertible|roadster|coupe|sedan|stationwagon|station|hatchback|personenauto|bestelauto|uitvoering|bouwjaar|origineel|gerestaureerd|zeer|mooie|auto)$/;
+  var GEEN_MODELNAAM = /^(type|model|serie|benzine|diesel|elektrisch|hybride|automaat|handgeschakeld|oldtimer|klassieker|youngtimer|cabrio|cabriolet|convertible|roadster|coupe|sedan|stationwagon|station|hatchback|personenauto|bestelauto|uitvoering|bouwjaar|origineel|gerestaureerd|zeer|mooie|auto)$/;
   function voertuigTekst(s) {
     var t = ' ' + zonderAccent(s).replace(/[^a-z0-9.,:\/]+/g, ' ') + ' ';
     var nieuweBeetle = /\bnew beetle\b|\bthe beetle\b/.test(t);
@@ -919,7 +920,7 @@
       namen: w.filter(function (x) { return /^[a-z]{4,}$/.test(x) && x !== merk && !GEEN_MODELNAAM.test(x); }),
       codes: [], varianten: varianten, chip: null,
       cabrio: CARROSSERIE_RE.test(alles), cabrio_mag: CARROSSERIE_RE.test(alles + ' ' + zonderAccent(rdw.inrichting)),
-      project: PROJECT_RE.test(alles)
+      project: PROJECT_RE.test(zonderGeenProject(alles))
     };
   }
   // andere_motor: hetzelfde model, maar de titel noemt de motoruitvoering van het kavel niet (alleen toegestaan bij oldtimers)
@@ -938,7 +939,7 @@
     }
     if (CARROSSERIE_RE.test(titel) && !e.cabrio_mag) return nee('de titel noemt een cabrio, het kavel is dat niet');
     if (e.cabrio && !CARROSSERIE_RE.test(titel)) return nee('het kavel is een cabrio, de titel noemt dat niet');
-    if (!e.project && PROJECT_RE.test(titel + ' ' + zonderAccent(a.staat))) return nee('dit is een project of opknapper, het kavel niet');
+    if (!e.project && PROJECT_RE.test(zonderGeenProject(titel + ' ' + zonderAccent(a.staat)))) return nee('dit is een project of opknapper, het kavel niet');
     if (e.bouwjaar) {
       var jaren = autoJaren(titel, e.nummers), speling = e.oldtimer ? 6 : 1;
       if (!jaren.length) jaren = autoJaren(a.staat, []);
