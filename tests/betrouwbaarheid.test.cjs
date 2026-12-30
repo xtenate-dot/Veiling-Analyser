@@ -515,6 +515,14 @@ t('fase 3: nieuwprijs van een tweedehandssite wordt genegeerd; winkels met beves
   const p3 = K.normPrijzen({ nieuwprijs: 200, nieuwprijs_url: 'https://www.coolblue.nl/p/1', marktplaats: { gemiddeld: 100 }, tweedehands: [] }, r, true);
   assert.ok(p3.controles.some(c => /minder dan twee winkels/.test(c)));
 });
+t('Btw-regeling: margevoertuig met twee citaten achter elkaar (echt kavel HNVI)', () => {
+  const pagina = 'Margeproduct opgeld + 0% BTW VOLKSWAGEN Kever type 113. Het betreft een margevoertuig. U betaalt geen BTW over uw bod, enkel over de veilingkosten.';
+  const bron = 'Kavelpagina: "Het betreft een margevoertuig. U betaalt geen BTW over uw bod, enkel over de veilingkosten." Voorwaarden HNVI: "Biedingen vinden plaats exclusief 19% opgeld en exclusief BTW ( in de meeste gevallen 21% )."';
+  for (const r of ['opgeld', 'onbekend', 'volledig']) assert.strictEqual(K.kostenVanPagina({ opgeld_pct: 19, btw_pct: 21, btw_regeling: r, bron }, pagina).btw_regeling, 'opgeld', r);
+  // Staat de zin niet op de pagina, of staat er juist dat het geen margeproduct is, dan verandert er niets
+  assert.strictEqual(K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'opgeld', bron }, 'Opgeld 19% excl. btw').btw_regeling, null);
+  assert.strictEqual(K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'volledig', bron: 'Dit is geen margeproduct.' }, 'Dit is geen margeproduct. Opgeld 19%.').btw_regeling, 'volledig');
+});
 t('Btw-regeling van de pagina: margeregeling alleen met letterlijke bron in de paginatekst', () => {
   const pagina = 'Kavel 5. Dit kavel wordt verkocht onder de margeregeling. Opgeld 19%.';
   const ok = K.kostenVanPagina({ opgeld_pct: 19, btw_regeling: 'opgeld', bron: 'verkocht onder de margeregeling' }, pagina);
@@ -577,6 +585,43 @@ t('Andere valuta: telt nooit mee, wordt niet omgerekend en niet als euro getoond
   // Een nieuwprijs in dollars vervalt
   assert.strictEqual(K.normPrijzen({ nieuwprijs: 99, nieuwprijs_bron: 'Amazon, 99 USD', marktplaats: { gemiddeld: 50 }, tweedehands: [] }, r, true).nieuwprijs, null);
 });
+const kever = { gevonden: true, voertuig: true, merk: 'Volkswagen', model: 'Kever 1300', variant: '1973', titel: 'Volkswagen Kever 1300 1973', bouwjaar: 1973 };
+const auto = (titels, pag, prod) => { const a = titels.map((x, i) => ad(x, 9000 + i * 300)); const p = pr(a, { marktplaats: { gemiddeld: 8800, vertrouwen: 'middel' } }); const b = K.berekenBetrouwbaarheid(p, pag, prod || pag.titel, '', nu); return { b, a }; };
+t('oldtimer: bouwjaar is geen typenummer, en VW, Käfer, Beetle en 1.3 zijn dezelfde auto', () => {
+  const { b, a } = auto(['Volkswagen Kever 1303 1974', 'VW Kever 1300 bj 1972', 'Volkswagen Käfer 1300', 'VW Beetle 1300 oldtimer', 'Volkswagen Kever 1.3', 'Kever 1300 1973'], kever);
+  a.forEach(x => assert.strictEqual(x.past, true, x.titel + ': ' + x.afkeur_detail));
+  assert.notStrictEqual(b.niveau, 'onvoldoende', b.reden); assert.strictEqual(a[0].andere_motor, true); assert.strictEqual(a[4].andere_motor, false);
+});
+t('oldtimer: cabrio, project, schaalmodel, ander model en veel ander bouwjaar vallen af', () => {
+  const { a } = auto(['VW Kever 1300 cabrio 1973', 'VW Kever 1300 restauratieproject', 'Schaalmodel VW Kever 1:18', 'VW Transporter T2 1973', 'VW Kever 1956', 'VW New Beetle 2001', 'Onderdelen VW Kever 1300'], kever);
+  a.forEach(x => assert.strictEqual(x.past, false, x.titel));
+  const cab = auto(['VW Kever 1300 1973', 'VW Kever cabriolet 1973'], Object.assign({}, kever, { variant: 'Cabriolet' })).a;
+  assert.deepStrictEqual(cab.map(x => x.past), [false, true]);
+});
+t('oldtimer via kenteken (RDW) zonder merk en model van de pagina', () => {
+  const { a } = auto(['VW Kever 1300 1971', 'Volkswagen Käfer'], { gevonden: true, voertuig: true, bouwjaar: 1973, rdw: { merk: 'VOLKSWAGEN', model: '1300', bouwjaar: 1973 } }, 'VOLKSWAGEN 1300 Benzine 1973 (VW Kever)');
+  a.forEach(x => assert.strictEqual(x.past, true, x.titel + ': ' + x.afkeur_detail));
+});
+t('oldtimer: een project telt niet mee en "type" is geen modelnaam (echt kavel: Kever type 113 uit 1959)', () => {
+  const pag = { gevonden: true, voertuig: true, titel: 'VOLKSWAGEN Kever type 113 met kenteken', zoekterm: 'VW Kever 1200 type 113', bouwjaar: 1959, rdw: { merk: 'VOLKSWAGEN', model: '113', inrichting: 'sedan', aandrijving: 'benzine', bouwjaar: 1959 } };
+  const a = [ad('Volkswagen Kever 1200 uit 1959', 11950), ad('Mooie Volkswagen Kever 1959', 13950), ad('Vw kever bouwjaar 1959, geen project', 21500), ad('VW Kever 1959 orig. lak project semafoor', 4995), ad('Vw kever 1959', 5200, null, { staat: 'winterproject' }), ad('Volkswagen Type 3 1600 1961', 9000)];
+  const b = K.berekenBetrouwbaarheid(pr(a, { marktplaats: { gemiddeld: 9000 } }), pag, K.bepaalProduct('', pag, ''), '', nu);
+  assert.deepStrictEqual(a.map(x => x.past), [true, true, true, false, false, false]);
+  assert.notStrictEqual(b.niveau, 'onvoldoende', b.reden);
+});
+t('moderne auto blijft streng: typenummer verplicht, hooguit één jaar verschil, jaartal als modelnaam blijft model', () => {
+  const bmw = { gevonden: true, voertuig: true, merk: 'BMW', model: '320d', variant: '', titel: 'BMW 320d 2019', bouwjaar: 2019 };
+  assert.deepStrictEqual(auto(['BMW 320d 2019', 'BMW 320d 2018', 'BMW 320d 2015', 'BMW 318d 2019'], bmw).a.map(x => x.past), [true, true, false, false]);
+  const peugeot = { gevonden: true, voertuig: true, merk: 'Peugeot', model: '2008', variant: '', titel: 'Peugeot 2008 uit 2021', bouwjaar: 2021 };
+  assert.deepStrictEqual(auto(['Peugeot 2008 1.2 2021', 'Peugeot 3008 2021', 'Peugeot 2008 2016'], peugeot).a.map(x => x.past), [true, false, false]);
+  const golf = { gevonden: true, voertuig: true, merk: 'Volkswagen', model: 'Golf', variant: '', titel: 'VW Golf 2017', bouwjaar: 2017 };
+  assert.deepStrictEqual(auto(['VW Golf 1.0 TSI 2017', 'Volkswagen Polo 2017', 'Golf 1.6 TDI'], golf).a.map(x => x.past), [true, false, true]);
+});
+t('autosites: zoekpagina van AutoScout24 herkend en een link om zelf te kijken', () => {
+  assert.strictEqual(K.linkSoort('https://www.autoscout24.nl/lst/volkswagen/kever'), 'zoekpagina');
+  assert.ok(K.marktplaatsLinks('VW Kever').autoscout.includes('autoscout24.nl'));
+});
 console.log(n + ' tests ok');
+
 
 
