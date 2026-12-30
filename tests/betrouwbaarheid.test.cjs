@@ -594,6 +594,13 @@ t('oldtimer via kenteken (RDW) zonder merk en model van de pagina', () => {
   const { a } = auto(['VW Kever 1300 1971', 'Volkswagen Käfer'], { gevonden: true, voertuig: true, bouwjaar: 1973, rdw: { merk: 'VOLKSWAGEN', model: '1300', bouwjaar: 1973 } }, 'VOLKSWAGEN 1300 Benzine 1973 (VW Kever)');
   a.forEach(x => assert.strictEqual(x.past, true, x.titel + ': ' + x.afkeur_detail));
 });
+t('oldtimer: een project telt niet mee en "type" is geen modelnaam (echt kavel: Kever type 113 uit 1959)', () => {
+  const pag = { gevonden: true, voertuig: true, titel: 'VOLKSWAGEN Kever type 113 met kenteken', zoekterm: 'VW Kever 1200 type 113', bouwjaar: 1959, rdw: { merk: 'VOLKSWAGEN', model: '113', inrichting: 'sedan', aandrijving: 'benzine', bouwjaar: 1959 } };
+  const a = [ad('Volkswagen Kever 1200 uit 1959', 11950), ad('Mooie Volkswagen Kever 1959', 13950), ad('Vw kever bouwjaar 1959, geen project', 21500), ad('VW Kever 1959 orig. lak project semafoor', 4995), ad('Vw kever 1959', 5200, null, { staat: 'winterproject' }), ad('Volkswagen Type 3 1600 1961', 9000)];
+  const b = K.berekenBetrouwbaarheid(pr(a, { marktplaats: { gemiddeld: 9000 } }), pag, K.bepaalProduct('', pag, ''), '', nu);
+  assert.deepStrictEqual(a.map(x => x.past), [true, true, true, false, false, false]);
+  assert.notStrictEqual(b.niveau, 'onvoldoende', b.reden);
+});
 t('moderne auto blijft streng: typenummer verplicht, hooguit één jaar verschil, jaartal als modelnaam blijft model', () => {
   const bmw = { gevonden: true, voertuig: true, merk: 'BMW', model: '320d', variant: '', titel: 'BMW 320d 2019', bouwjaar: 2019 };
   assert.deepStrictEqual(auto(['BMW 320d 2019', 'BMW 320d 2018', 'BMW 320d 2015', 'BMW 318d 2019'], bmw).a.map(x => x.past), [true, true, false, false]);
