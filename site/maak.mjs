@@ -86,7 +86,7 @@ function voorbeeld(nl) {
   <div class="kaartje"><span>${nl ? 'Bied maximaal' : 'Bid at most'}</span><b>€45</b><span>${nl ? 'voor 20% marge · quitte bij €56' : 'for a 20% margin · break-even at €56'}</span></div>
 </div>`;
 }
-const REVIEWS_JS = (nl) => `<script>
+const REVIEWS_CODE = (nl) => `
 (function(){
   // De sectie bestaat pas als er echte reviews zijn; zonder reviews staat er niets op de pagina.
   var kop = ${nl ? "'Wat gebruikers zeggen'" : "'What users say'"};
@@ -104,7 +104,9 @@ const REVIEWS_JS = (nl) => `<script>
     if (plek && plek.parentNode) plek.parentNode.insertBefore(box, plek); else document.querySelector('main, body').appendChild(box);
   }).catch(function(){});
 })();
-</script>`;
+`;
+// Als los bestand, omdat het beveiligingsbeleid geen code in de pagina toestaat
+const REVIEWS_JS = (nl) => '<script src="/reviews-' + (nl ? 'nl' : 'en') + '.js"></script>';
 
 // ── Homepagina NL ──
 const HOME_NL = pagina({
@@ -596,4 +598,5 @@ for (const [pad, inhoud] of Object.entries(BESTANDEN)) {
   mkdirSync(dirname(doel), { recursive: true });
   writeFileSync(doel, inhoud);
 }
+for (const nl of [true, false]) writeFileSync(new URL('./www/reviews-' + (nl ? 'nl' : 'en') + '.js', import.meta.url), REVIEWS_CODE(nl));
 console.log('Website gebouwd: ' + Object.keys(BESTANDEN).length + ' bestanden in site/www');

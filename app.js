@@ -260,6 +260,8 @@ function maakThumb(dataUrl, cb) {
   img.src = dataUrl;
 }
 var fotosInLaden = 0;
+var fotoRij = Promise.resolve(); // foto's één voor één klaarzetten, dat spaart geheugen op een telefoon
+var wachtOpFotos = false;
 function leesFiles(files) {
   var alle = Array.from(files).filter(function(f) { return f.type.startsWith('image/'); });
   if (Array.from(files).length && !alle.length) { toast('Dit is geen foto. Kies een afbeelding (JPEG of PNG).', null, true); return; }
@@ -269,24 +271,38 @@ function leesFiles(files) {
   alle.slice(0, ruimte).forEach(function(f) {
     fotosInLaden++;
     var r = new FileReader();
-    r.onerror = function() { fotosInLaden--; toast('Een foto kon niet worden gelezen. Probeer het opnieuw.', null, true); };
-    r.onload = function(e) {
-      fotosInLaden--;
-      var id = Date.now() + Math.random();
-      var eerste = imgs.length === 0;
-      imgs.push({ id: id, base64: e.target.result.split(',')[1], mediaType: f.type });
-      if (eerste) maakThumb(e.target.result, function(t) { if (imgs.length) huidigeThumb = t; });
-      var d = document.createElement('div');
-      d.className = 'prev'; d.id = 'prev-' + id;
-      var img = document.createElement('img'); img.src = e.target.result; img.alt = '';
-      var btn = document.createElement('button'); btn.className = 'prev-del'; btn.type = 'button';
-      btn.setAttribute('aria-label', 'Foto verwijderen'); btn.textContent = '×';
-      btn.onclick = function() { delImg(id); };
-      d.appendChild(img); d.appendChild(btn);
-      document.getElementById('previews').appendChild(d);
-    };
-    r.readAsDataURL(f);
+    fotoRij = fotoRij.then(function() {
+      return new Promise(function(klaar) {
+        var mislukt = function() { fotosInLaden--; toast('Een foto kon niet worden gelezen. Probeer het opnieuw.', null, true); klaar(); };
+        r.onerror = mislukt;
+        r.onload = function(e) {
+          var vol = { base64: e.target.result.split(',')[1], mediaType: f.type };
+          // Meteen verkleinen. Lukt dat niet (bijvoorbeeld HEIC), dan blijft het origineel staan en meldt analyseren het
+          verkleinFoto(vol).then(function(klein) {
+            fotosInLaden--;
+            toonFoto(klein ? { base64: klein.data, mediaType: klein.media_type, klein: true } : vol);
+          }).then(klaar, klaar);
+        };
+        try { r.readAsDataURL(f); } catch (e) { mislukt(); }
+      });
+    });
   });
+}
+function toonFoto(foto) {
+  var id = Date.now() + Math.random();
+  var eerste = imgs.length === 0;
+  var bron = 'data:' + foto.mediaType + ';base64,' + foto.base64;
+  foto.id = id;
+  imgs.push(foto);
+  if (eerste) maakThumb(bron, function(t) { if (imgs.length) huidigeThumb = t; });
+  var d = document.createElement('div');
+  d.className = 'prev'; d.id = 'prev-' + id;
+  var img = document.createElement('img'); img.src = bron; img.alt = '';
+  var btn = document.createElement('button'); btn.className = 'prev-del'; btn.type = 'button';
+  btn.setAttribute('aria-label', 'Foto verwijderen'); btn.textContent = '×';
+  btn.onclick = function() { delImg(id); };
+  d.appendChild(img); d.appendChild(btn);
+  document.getElementById('previews').appendChild(d);
 }
 function delImg(id) {
   imgs = imgs.filter(function(i) { return i.id !== id; });
@@ -886,7 +902,7 @@ function pasTariefAan(idx) {
   getVeilingCfg().huizen.forEach(function(v) { opts += '<option value="' + esc(v.naam) + '">' + esc(v.naam) + ' (' + pctTxt(v.opgeld * 100) + '% + ' + pctTxt(v.btw * 100) + '% btw)</option>'; });
   var h = '<p class="help" style="margin:0 0 12px">Geldt alleen voor dit kavel. Kosten, maximaal bod en advies worden direct opnieuw berekend. Verkoopkosten zijn je eigen kosten bij doorverkoop, zoals verzending of platformkosten.</p>' +
     (k.tarief_citaat ? '<div class="note" style="margin:0 0 12px">' + ic('info') + '<span>Op de kavelpagina gevonden: ' + esc(k.tarief_citaat) + '</span></div>' : '') +
-    '<div class="field"><select class="input select" id="pt-huis" onchange="ptNeemOver()">' + opts + '</select></div>' +
+    '<div class="field"><select class="input select" id="pt-huis" data-wijzig="ptNeemOver">' + opts + '</select></div>' +
     kostenVeldenHtml('pt', t, verkoopkostenVan(k)) +
     '<div class="msg err" id="pt-err" role="alert"></div>';
   openModal('Kosten aanpassen', h, [
@@ -947,16 +963,16 @@ function bhHtml() {
   h += '<p class="help" style="margin:4px 0 12px">Veilingkosten verschillen per veiling. De app leest ze bij een analyse van de kavelpagina; onderstaande waarden zijn de reserve als de pagina ze niet vermeldt. Bij elk huis staat of het tarief bij de bron is bevestigd. Herkenning: delen van het webadres (gescheiden met komma\'s) waaraan de app het veilinghuis herkent.</p>';
   bhDraft.huizen.forEach(function(v, i) {
     h += '<div class="bh-row"><div class="bh-top"><input class="input" id="bh-n-' + i + '" type="text" value="' + esc(v.naam) + '" aria-label="Naam veilinghuis">' +
-      '<button class="btn btn-ghost btn-icon btn-sm" type="button" onclick="bhVerwijder(' + i + ')" aria-label="Verwijder ' + esc(v.naam) + '">' + ic('trash') + '</button></div>' +
+      '<button class="btn btn-ghost btn-icon btn-sm" type="button" data-klik="bhVerwijder" data-a="' + i + '" aria-label="Verwijder ' + esc(v.naam) + '">' + ic('trash') + '</button></div>' +
       '<label class="ctl-l" for="bh-m-' + i + '">Herkenning in de link</label><input class="input" id="bh-m-' + i + '" type="text" value="' + esc(v.match) + '" placeholder="bijv. hnvi.nl">' +
       kostenVeldenHtml('bh-' + i, { opgeld: v.opgeld, btw: v.btw, vast: v.vast, regeling: v.regeling }) +
       '<div class="help">' + esc(bronLabel(v)) + '</div></div>';
   });
-  h += '<button class="btn btn-secondary btn-sm" type="button" onclick="bhVoegToe()">' + ic('plus') + 'Veilinghuis toevoegen</button>';
+  h += '<button class="btn btn-secondary btn-sm" type="button" data-klik="bhVoegToe">' + ic('plus') + 'Veilinghuis toevoegen</button>';
   h += '<div class="bh-row" style="margin-top:14px"><div class="ctl-l">Onbekend veilinghuis (standaard)</div>' +
     kostenVeldenHtml('bh-s', bhDraft.standaard) +
     '<div class="help">18% is de mediaan van 29 gemeten veilinghuizen (bandbreedte 4% tot 25%).</div></div>';
-  h += '<div class="bh-reset"><button class="btn btn-ghost btn-sm" type="button" onclick="bhHerstel()">' + ic('undo') + 'Standaardwaarden herstellen</button></div>';
+  h += '<div class="bh-reset"><button class="btn btn-ghost btn-sm" type="button" data-klik="bhHerstel">' + ic('undo') + 'Standaardwaarden herstellen</button></div>';
   h += '<div class="msg err" id="bh-err" role="alert"></div>';
   return h;
 }
@@ -1118,7 +1134,7 @@ async function voerAnalyseUit(input) {
   if (serverModus()) {
     // De server doet hetzelfde als hieronder, met de sleutel van de app-eigenaar en een gedeelde prijscache
     var t1 = setTimeout(function() { setStap(2); }, 7000), t2 = setTimeout(function() { setStap(3); }, 30000);
-    try { return await apiCall('/api/analyse', { method: 'POST', body: input }); }
+    try { return await apiCall('/api/analyse', { method: 'POST', body: input, maxWachtMs: window.VA_CONFIG.analyse_max_ms || 180000 }); }
     finally { clearTimeout(t1); clearTimeout(t2); }
   }
   if (!getApiKey()) throw new Error('Voer eerst een API key in.');
@@ -1196,6 +1212,7 @@ function leesLink(veld) {
 var FOTO_GRENS = 'De app bekijkt de foto\'s om het product te herkennen, maar ziet niet elk detail. Controleer zelf of er geen schade of defecte onderdelen zijn, het liefst op de kijkdag.';
 // Foto verkleinen tot hooguit 1024 pixels (JPEG), zodat het versturen snel gaat en weinig kost
 function verkleinFoto(img) {
+  if (img.klein) return Promise.resolve({ media_type: img.mediaType, data: img.base64 });
   return new Promise(function(resolve) {
     var el = new Image();
     el.onload = function() {
@@ -1215,6 +1232,13 @@ async function fotosVoorAnalyse() {
   return lijst.filter(Boolean);
 }
 async function analyseer() {
+  // Foto's die nog worden klaargezet eerst afwachten, anders gaan ze stilletjes niet mee
+  if (fotosInLaden > 0) {
+    if (wachtOpFotos) return;
+    wachtOpFotos = true;
+    toast('Even wachten, de foto\'s worden nog klaargezet…');
+    try { await fotoRij; } finally { wachtOpFotos = false; }
+  }
   var url = leesLink('kavel-url');
   var bodStr = document.getElementById('huidig-bod').value.trim();
   var extra = document.getElementById('extra-txt').value.trim();
@@ -1409,8 +1433,8 @@ function herkenningKaart(d, idx) {
     h += '<label class="opt" for="hk-model-' + esc(id) + '">Model of type</label><input class="input" id="hk-model-' + esc(id) + '" value="' + esc(hk.model || '') + '" maxlength="80">';
     h += '<label class="opt" for="hk-uitv-' + esc(id) + '">Uitvoering (opslag, kleur, maat, generatie)</label><input class="input" id="hk-uitv-' + esc(id) + '" value="' + esc(hk.variant || '') + '" maxlength="80">';
     h += '<div class="kc-actions">';
-    h += '<button class="btn btn-primary btn-sm" onclick="herwaardeerMetProduct(\'' + esc(id) + '\')">' + ic('refresh') + 'Opnieuw waarderen met deze gegevens</button>';
-    if (!zeker) h += '<button class="btn btn-secondary btn-sm" onclick="bevestigHerkenning(\'' + esc(id) + '\')">Dit klopt</button>';
+    h += '<button class="btn btn-primary btn-sm" data-klik="herwaardeerMetProduct" data-a="' + esc(id) + '">' + ic('refresh') + 'Opnieuw waarderen met deze gegevens</button>';
+    if (!zeker) h += '<button class="btn btn-secondary btn-sm" data-klik="bevestigHerkenning" data-a="' + esc(id) + '">Dit klopt</button>';
     h += '</div><p class="help">Opnieuw waarderen is een nieuwe analyse en gebruikt één analyse van je tegoed.</p></div></details>';
   }
   return h + '</div>';
@@ -1525,21 +1549,21 @@ function controleKaart(d, idx) {
     (kort !== (d.titel || '').trim() ? 'De titel is ingekort, want lange titels vinden op Marktplaats vaak niets. Pas de zoekterm aan als dat nodig is. ' : '') +
     'Maak de zoekterm preciezer met type, model of opslag.</div></div>';
   h += '<div class="ctl-links">' +
-    '<button class="btn btn-secondary btn-sm" onclick="openZoek(\'mp\')">' + ic('external') + 'Marktplaats</button>' +
-    '<button class="btn btn-secondary btn-sm" onclick="openZoek(\'ebay\')">' + ic('external') + 'eBay</button>' +
-    '<button class="btn btn-secondary btn-sm" onclick="openZoek(\'bol\')">' + ic('external') + 'bol.com</button>' +
-    '<button class="btn btn-secondary btn-sm" onclick="openZoek(\'google\')">' + ic('external') + 'Google Shopping</button></div>';
+    '<button class="btn btn-secondary btn-sm" data-klik="openZoek" data-a="mp">' + ic('external') + 'Marktplaats</button>' +
+    '<button class="btn btn-secondary btn-sm" data-klik="openZoek" data-a="ebay">' + ic('external') + 'eBay</button>' +
+    '<button class="btn btn-secondary btn-sm" data-klik="openZoek" data-a="bol">' + ic('external') + 'bol.com</button>' +
+    '<button class="btn btn-secondary btn-sm" data-klik="openZoek" data-a="google">' + ic('external') + 'Google Shopping</button></div>';
   h += '<div class="note">' + ic('info') + '<span>Kijk naar 5 tot 10 advertenties met dezelfde specificaties en staat. Let op verschillen binnen één productnaam (bijvoorbeeld M3, M3 Pro en M3 Max) en laat &ldquo;gezocht&rdquo;-advertenties, accessoires en uitschieters buiten beschouwing.</span></div>';
   var pa = partijAantal(d);
   var isPartij = c ? !!c.partij : pa !== null;
   var pc = (c && c.partij) || {};
   if (!c && d.prijzen && d.prijzen.partij && d.prijzen.partij.prijs_per_stuk) pc = { aantal: d.prijzen.partij.aantal, per_stuk: d.prijzen.partij.prijs_per_stuk };
-  h += '<label class="ctl-check"><input type="checkbox" id="ctl-partij" onchange="togglePartij()"' + (isPartij ? ' checked' : '') + '> Dit kavel bestaat uit meerdere stuks (partij)</label>';
+  h += '<label class="ctl-check"><input type="checkbox" id="ctl-partij" data-wijzig="togglePartij"' + (isPartij ? ' checked' : '') + '> Dit kavel bestaat uit meerdere stuks (partij)</label>';
   h += '<div id="ctl-partijvel" style="display:' + (isPartij ? 'block' : 'none') + '"><div class="note">' + ic('info') + '<span>Zoek een paar losse stuks uit deze partij op en kijk wat ze gemiddeld opbrengen. De marktwaarde van de partij is dan aantal &times; opbrengst per stuk &times; het deel dat je verwacht te verkopen.</span></div>' +
     '<div class="ctl-grid">' +
-    '<div><label class="ctl-l" for="ctl-aantal">Aantal stuks</label><input class="input" id="ctl-aantal" type="text" inputmode="numeric" oninput="updatePartijTotaal()" value="' + val(pc.aantal || (pa || '')) + '"></div>' +
-    '<div><label class="ctl-l" for="ctl-stuk">Opbrengst per stuk</label><div class="money"><span>&euro;</span><input class="input" id="ctl-stuk" type="text" inputmode="decimal" oninput="updatePartijTotaal()" value="' + val(pc.per_stuk) + '"></div></div>' +
-    '<div><label class="ctl-l" for="ctl-pct">Verwacht verkocht <span class="opt">(%)</span></label><input class="input" id="ctl-pct" type="text" inputmode="numeric" placeholder="100" oninput="updatePartijTotaal()" value="' + val(pc.verkocht_pct) + '"></div></div>' +
+    '<div><label class="ctl-l" for="ctl-aantal">Aantal stuks</label><input class="input" id="ctl-aantal" type="text" inputmode="numeric" data-invoer="updatePartijTotaal" value="' + val(pc.aantal || (pa || '')) + '"></div>' +
+    '<div><label class="ctl-l" for="ctl-stuk">Opbrengst per stuk</label><div class="money"><span>&euro;</span><input class="input" id="ctl-stuk" type="text" inputmode="decimal" data-invoer="updatePartijTotaal" value="' + val(pc.per_stuk) + '"></div></div>' +
+    '<div><label class="ctl-l" for="ctl-pct">Verwacht verkocht <span class="opt">(%)</span></label><input class="input" id="ctl-pct" type="text" inputmode="numeric" placeholder="100" data-invoer="updatePartijTotaal" value="' + val(pc.verkocht_pct) + '"></div></div>' +
     '<div class="help" id="ctl-totaal"></div></div>';
   h += '<div id="ctl-normaal" style="display:' + (isPartij ? 'none' : 'block') + '"><div class="ctl-grid">' +
     '<div><label class="ctl-l" for="ctl-gem">Marktplaats gemiddeld</label><div class="money"><span>&euro;</span><input class="input" id="ctl-gem" type="text" inputmode="decimal" placeholder="bijv. 1250" value="' + val(c && c.mp_gem) + '"></div></div>' +
@@ -1547,8 +1571,8 @@ function controleKaart(d, idx) {
     '<div><label class="ctl-l" for="ctl-nieuw">Nieuwprijs <span class="opt">(optioneel)</span></label><div class="money"><span>&euro;</span><input class="input" id="ctl-nieuw" type="text" inputmode="decimal" value="' + val(c && c.nieuw) + '"></div></div></div></div>';
   h += '<div class="help">Het maximale bod rekent met je gecontroleerde gemiddelde en je gewenste marge van ' + pctTxt(doelPct()) + '%.' + (pc.per_stuk && !c ? ' De opbrengst per stuk is voorgesteld door de analyse; controleer hem.' : '') + '</div>';
   h += '<div class="msg err" id="ctl-err" role="alert"></div>';
-  h += '<div class="ctl-actions"><button class="btn btn-primary" onclick="bewaarControle(kIdx(\'' + d.id + '\'))">' + ic('check') + 'Opslaan en herberekenen</button>' +
-    (c ? '<button class="btn btn-secondary" onclick="herstelAiSchatting(kIdx(\'' + d.id + '\'))">' + ic('undo') + 'Terug naar AI-schatting</button>' : '') + '</div></div>';
+  h += '<div class="ctl-actions"><button class="btn btn-primary" data-klik="bewaarControle" data-a="' + esc(d.id) + '">' + ic('check') + 'Opslaan en herberekenen</button>' +
+    (c ? '<button class="btn btn-secondary" data-klik="herstelAiSchatting" data-a="' + esc(d.id) + '">' + ic('undo') + 'Terug naar AI-schatting</button>' : '') + '</div></div>';
   // Bij echte prijzen hoeft niemand eerst te controleren: ingeklapt als optie
   var kop = '<div class="card" id="controle-kaart"><div class="card-h"><h2>Prijzen controleren</h2><span class="conf warn"><i></i>Nog niet gecontroleerd</span></div>';
   if (d.prijzen && d.prijzen.live && !c && h.indexOf(kop) === 0 && h.slice(-6) === '</div>') {
@@ -1670,11 +1694,11 @@ function toonAnalyseResultaat(d, behoudScroll) {
   var gem = verkoopprijsVan(d);
   var pg = d.pagina || {};
 
-  var h = '<div class="res-bar"><button class="btn btn-ghost btn-sm" onclick="switchTab(\'overzicht\')">' + ic('back') + 'Mijn kavels</button><div class="grp">';
-  if (idx >= 0) h += '<button class="btn btn-secondary btn-sm" onclick="wijzigBod(kIdx(\'' + d.id + '\'))">' + ic('tag') + 'Bod wijzigen</button>';
-  if (idx >= 0) h += '<button class="btn btn-secondary btn-sm" onclick="heranalyseer(kIdx(\'' + d.id + '\'))">' + ic('refresh') + 'Opnieuw analyseren</button>';
-  if (idx >= 0 && d.status !== 'gewonnen') h += '<button class="btn btn-secondary btn-sm" onclick="markeerGewonnen(kIdx(\'' + d.id + '\'),function(){switchTab(\'overzicht\')})">' + ic('trophy') + 'Markeer als gewonnen</button>';
-  h += '<button class="btn btn-primary btn-sm" onclick="nieuwKavel()">' + ic('plus') + 'Nieuwe analyse</button></div></div>';
+  var h = '<div class="res-bar"><button class="btn btn-ghost btn-sm" data-klik="tab" data-a="overzicht">' + ic('back') + 'Mijn kavels</button><div class="grp">';
+  if (idx >= 0) h += '<button class="btn btn-secondary btn-sm" data-klik="wijzigBod" data-a="' + esc(d.id) + '">' + ic('tag') + 'Bod wijzigen</button>';
+  if (idx >= 0) h += '<button class="btn btn-secondary btn-sm" data-klik="heranalyseer" data-a="' + esc(d.id) + '">' + ic('refresh') + 'Opnieuw analyseren</button>';
+  if (idx >= 0 && d.status !== 'gewonnen') h += '<button class="btn btn-secondary btn-sm" data-klik="markeerGewonnen" data-a="' + esc(d.id) + '">' + ic('trophy') + 'Markeer als gewonnen</button>';
+  h += '<button class="btn btn-primary btn-sm" data-klik="nieuwKavel">' + ic('plus') + 'Nieuwe analyse</button></div></div>';
 
   // Hero: het advies met het kavelkaartje (maximaal bod)
   var meta = [esc(veilingVan(d))];
@@ -1709,11 +1733,11 @@ function toonAnalyseResultaat(d, behoudScroll) {
   if (idx >= 0) {
     h += '<div class="kc-actions" style="margin-top:16px">';
     if (pg.sluit_iso && Date.parse(pg.sluit_iso) > Date.now()) {
-      h += '<button class="btn btn-secondary btn-sm" onclick="agendaKeuze(kIdx(\'' + d.id + '\'))">' + ic('calendar') + 'In agenda</button>';
-      if (serverModus() && account) h += '<button class="btn btn-secondary btn-sm" onclick="' + (d.geen_melding ? 'wisselKavelMelding(kIdx(\'' + d.id + '\'))' : 'meldingenScherm()') + '">' + ic('bell') + (d.geen_melding ? 'Meldingen aanzetten' : 'Meldingen') + '</button>';
+      h += '<button class="btn btn-secondary btn-sm" data-klik="agendaKeuze" data-a="' + esc(d.id) + '">' + ic('calendar') + 'In agenda</button>';
+      if (serverModus() && account) h += '<button class="btn btn-secondary btn-sm" data-klik="' + (d.geen_melding ? 'wisselKavelMelding' : 'meldingenScherm') + '" data-a="' + esc(d.id) + '">' + ic('bell') + (d.geen_melding ? 'Meldingen aanzetten' : 'Meldingen') + '</button>';
     }
-    h += '<button class="btn btn-secondary btn-sm" onclick="kiesGroep(kIdx(\'' + d.id + '\'))">' + ic('folder') + (d.groep ? esc(d.groep) : 'Groep') + '</button>';
-    h += '<button class="btn btn-secondary btn-sm" onclick="deelKavel(kIdx(\'' + d.id + '\'))">' + ic('share') + 'Delen</button></div>';
+    h += '<button class="btn btn-secondary btn-sm" data-klik="kiesGroep" data-a="' + esc(d.id) + '">' + ic('folder') + (d.groep ? esc(d.groep) : 'Groep') + '</button>';
+    h += '<button class="btn btn-secondary btn-sm" data-klik="deelKavel" data-a="' + esc(d.id) + '">' + ic('share') + 'Delen</button></div>';
   }
   h += '</div>';
 
@@ -1725,7 +1749,7 @@ function toonAnalyseResultaat(d, behoudScroll) {
   h += '<div class="card"><div class="card-h"><h2>Financiële analyse</h2>';
   h += '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">';
   if (d.kosten && d.kosten.site) h += '<span class="kc-meta">' + esc(d.kosten.site) + ' &middot; ' + (d.eigen_bod ? 'Mijn bod' : 'Huidig bod') + '</span>';
-  if (idx >= 0) h += '<button class="btn btn-secondary btn-sm" onclick="pasTariefAan(kIdx(\'' + d.id + '\'))">' + ic('percent') + 'Kosten aanpassen</button>';
+  if (idx >= 0) h += '<button class="btn btn-secondary btn-sm" data-klik="pasTariefAan" data-a="' + esc(d.id) + '">' + ic('percent') + 'Kosten aanpassen</button>';
   h += '</div></div>';
   function kostenRijen(k) {
     var t = tariefVan(d);
@@ -1757,7 +1781,7 @@ function toonAnalyseResultaat(d, behoudScroll) {
     h += '<div class="note">' + ic('alert') + '<span>' + (ond ? 'Verkoopprijs en marge worden pas getoond nadat je onder Prijzen controleren de opbrengst per stuk hebt ingevuld.' : 'Er is geen verkoopprijs bekend, dus de marge kan niet worden berekend.') + '</span></div>';
   } else {
     h += '<div class="empty small" style="border-style:solid"><h3>Nog geen bod bekend</h3><p>Vul een bod in om de totale kosten en de marge te zien.' + (openingsbodVan(d) ? ' Het openingsbod is ' + fmt(openingsbodVan(d)) + '.' : '') + (d.maxBod > 0 ? ' Bied maximaal ' + fmt(d.maxBod) + ' voor ' + pctTxt(doelPct()) + '% marge.' : '') + '</p>' +
-         (idx >= 0 ? '<button class="btn btn-primary" onclick="wijzigBod(kIdx(\'' + d.id + '\'))">Bod invullen</button>' : '') + '</div>';
+         (idx >= 0 ? '<button class="btn btn-primary" data-klik="wijzigBod" data-a="' + esc(d.id) + '">Bod invullen</button>' : '') + '</div>';
   }
   if (!ond) h += biedLadderHtml(d, idx);
   if (d.tarief_citaat) h += '<div class="note">' + ic('info') + '<span>Kosten op de kavelpagina: ' + esc(d.tarief_citaat) + '</span></div>';
@@ -1807,7 +1831,7 @@ function toonAnalyseResultaat(d, behoudScroll) {
         if (x.uitgesloten) telt = '<br><span class="neg-tekst">Door jou weggestreept</span>';
         // Alleen bij bewaarde kavels en zolang je niet zelf een prijs hebt ingevuld; wat al niet meetelt hoeft niet weg
         if (idx >= 0 && !d.controle && x.past !== false && x.prijs > 0 && (x.uitgesloten || !onvBew || pr.voor_wegstrepen))
-          telt += '<br><button type="button" class="linkje adv-weg" onclick="wisselAdvertentie(kIdx(\'' + d.id + '\'), ' + pr.tweedehands.indexOf(x) + ')">' + (x.uitgesloten ? 'Toch meetellen' : 'Klopt niet, niet meetellen') + '</button>';
+          telt += '<br><button type="button" class="linkje adv-weg" data-klik="wisselAdvertentie" data-a="' + esc(d.id) + '" data-b="' + pr.tweedehands.indexOf(x) + '">' + (x.uitgesloten ? 'Toch meetellen' : 'Klopt niet, niet meetellen') + '</button>';
         h += '<tr><td>' + bronLink(x.url, zoekp ? 'Bekijk resultaten op ' + (x.platform || 'de site') : (x.titel || x.platform || 'Advertentie'), pr.live ? x.bevestigd : undefined) +
           '<small>' + esc([zoekp ? 'Zoekpagina' + (x.titel ? ': ' + x.titel : '') : null, x.platform, x.soort === 'verkocht' ? (x.verkocht_onbevestigd ? 'verkocht (niet bevestigd)' : 'verkocht') : 'vraagprijs', x.staat].filter(Boolean).join(' · ')) + telt + '</small></td><td>' + advPrijs(x) + '</td></tr>';
       });
@@ -1865,7 +1889,7 @@ function toonAnalyseResultaat(d, behoudScroll) {
       : '<p class="help" style="margin:0 0 8px">Geen duidelijke gebreken gezien.</p>';
     h += '<div class="note">' + ic('alert') + '<span>' + FOTO_GRENS + '</span></div></div>';
   }
-  if (idx >= 0 && serverModus() && account) h += '<div class="feedback-rij"><button type="button" class="linkje" onclick="vraagFeedback(kIdx(\'' + d.id + '\'))">' + ic('flag') + 'Klopt er iets niet aan deze analyse?</button></div>';
+  if (idx >= 0 && serverModus() && account) h += '<div class="feedback-rij"><button type="button" class="linkje" data-klik="vraagFeedback" data-a="' + esc(d.id) + '">' + ic('flag') + 'Klopt er iets niet aan deze analyse?</button></div>';
 
   var box = document.getElementById('analyse-result');
   box.innerHTML = h;
@@ -1929,7 +1953,7 @@ function maakKavelKaart(k, i, opts) {
   var kSluit = sluitMs(k);
   if (!opts.gewonnen && kSluit) h += ' &middot; <span class="kc-sluit' + (kSluit > Date.now() && kSluit - Date.now() < 3 * 3600000 ? ' bijna' : '') + '">' + ic('clock') + (kSluit > Date.now() ? 'Sluit ' : '') + esc(sluitRelatief(kSluit)) + '</span>';
   if (opts.gewonnen) h += ' &middot; Gewonnen op ' + (k.gewonnen_op ? new Date(k.gewonnen_op).toLocaleDateString('nl-NL') : '-');
-  if (url) h += ' &middot; <a href="' + esc(url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">Bekijk kavel</a>';
+  if (url) h += ' &middot; <a href="' + esc(url) + '" target="_blank" rel="noopener" data-stop>Bekijk kavel</a>';
   h += '</div>';
   if (k.eigen_bod) h += '<span class="kc-tag">Mijn bod</span>';
   h += '</div>';
@@ -2058,7 +2082,7 @@ function renderOverzicht() {
     var msg = document.createElement('div');
     msg.style.gridColumn = '1 / -1';
     if (actieveKavels.length === 0) {
-      msg.innerHTML = '<div class="empty small"><div class="empty-ico">' + ic('trophy') + '</div><h3>Al je kavels staan bij Gewonnen</h3><p>Er zijn geen kavels meer om op te bieden. Voeg een nieuw kavel toe om verder te gaan.</p><div class="btns"><button class="btn btn-primary" onclick="nieuwKavel()">' + ic('plus') + 'Kavel toevoegen</button></div></div>';
+      msg.innerHTML = '<div class="empty small"><div class="empty-ico">' + ic('trophy') + '</div><h3>Al je kavels staan bij Gewonnen</h3><p>Er zijn geen kavels meer om op te bieden. Voeg een nieuw kavel toe om verder te gaan.</p><div class="btns"><button class="btn btn-primary" data-klik="nieuwKavel">' + ic('plus') + 'Kavel toevoegen</button></div></div>';
     } else {
       msg.innerHTML = '<div class="empty small"><div class="empty-ico">' + ic('search') + '</div><h3>Geen kavels gevonden</h3><p>Er zijn geen kavels die bij deze filter of zoekopdracht passen.</p><div class="btns"><button class="btn btn-secondary" id="reset-filters">Filters wissen</button></div></div>';
     }
@@ -2095,7 +2119,7 @@ function openDetail(idx) {
 function wijzigBod(idx) {
   var k = kavels[idx]; if (!k) return;
   var h = '<p class="help" style="margin:0 0 12px">Het bod is gestegen of je wilt een ander bedrag doorrekenen? Kosten, marge en advies worden direct herberekend met de prijzen die er al zijn. Dit kost geen API-tegoed.</p>' +
-    '<div class="seg" role="group" aria-label="Soort bod"><button type="button" id="wb-ander" class="' + (k.eigen_bod ? '' : 'active') + '" onclick="wbType(false)">Huidig bod</button><button type="button" id="wb-eigen" class="' + (k.eigen_bod ? 'active' : '') + '" onclick="wbType(true)">Mijn bod</button></div>' +
+    '<div class="seg" role="group" aria-label="Soort bod"><button type="button" id="wb-ander" class="' + (k.eigen_bod ? '' : 'active') + '" data-klik="wbType" data-a="ander">Huidig bod</button><button type="button" id="wb-eigen" class="' + (k.eigen_bod ? 'active' : '') + '" data-klik="wbType" data-a="eigen">Mijn bod</button></div>' +
     '<div class="money"><span>&euro;</span><input class="input" id="wb-bod" type="text" inputmode="decimal" value="' + (k.huidig_bod ? bedragTxt(k.huidig_bod) : '') + '" aria-label="Bod in euro"></div>' +
     (k.maxBod != null ? '<div class="help">Maximaal bod voor ' + pctTxt(doelPct()) + '% marge: <strong>' + (k.maxBod > 0 ? fmt(k.maxBod) : 'niet rendabel') + '</strong></div>' : '') +
     '<div class="msg err" id="wb-err" role="alert"></div>';

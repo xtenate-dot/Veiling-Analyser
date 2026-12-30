@@ -15,14 +15,26 @@ async function apiCall(pad, opt) {
   var headers = { 'Content-Type': 'application/json' };
   var t = sessieToken();
   if (t) headers.Authorization = 'Bearer ' + t;
-  var r;
+  var r, data = null;
+  // Niet eindeloos blijven wachten als de verbinding blijft hangen
+  var stopper = opt.maxWachtMs && window.AbortController ? new AbortController() : null;
+  var klok = stopper ? setTimeout(function() { stopper.abort(); }, opt.maxWachtMs) : null;
   try {
-    r = await fetch(String(window.VA_CONFIG.api).replace(/\/+$/, '') + pad, { method: opt.method || 'GET', headers: headers, body: opt.body ? JSON.stringify(opt.body) : undefined });
+    r = await fetch(String(window.VA_CONFIG.api).replace(/\/+$/, '') + pad, { method: opt.method || 'GET', headers: headers, body: opt.body ? JSON.stringify(opt.body) : undefined, signal: stopper ? stopper.signal : undefined });
+    try { data = await r.json(); } catch (e) { if (stopper && stopper.signal.aborted) throw e; }
   } catch (e) {
-    var f = new Error('Geen verbinding met de server. Controleer je internet en probeer het opnieuw.'); f.serverFout = true; throw f;
+    var teLang = !!(stopper && stopper.signal.aborted);
+    var tekst = teLang ? 'De analyse duurt te lang en is afgebroken.' : 'Geen verbinding met de server. Controleer je internet en probeer het opnieuw.';
+    // Bij een analyse weten we niet of de server hem toch heeft afgemaakt: dat eerlijk zeggen
+    if (pad === '/api/analyse') {
+      if (!teLang) tekst = 'De verbinding viel weg tijdens de analyse.';
+      tekst += ' Het kan zijn dat hij toch is meegeteld: kijk onder Account hoeveel analyses je nog hebt voordat je het opnieuw probeert. Houd de app open en op het scherm tijdens het analyseren.';
+      if (account) setTimeout(function() { laadAccount().catch(function() {}); }, 1500);
+    }
+    var f = new Error(tekst); f.serverFout = true; throw f;
+  } finally {
+    if (klok) clearTimeout(klok);
   }
-  var data = null;
-  try { data = await r.json(); } catch (e) {}
   if (!r.ok) {
     var err = new Error((data && data.fout) || 'Er ging iets mis (foutcode ' + r.status + ').');
     err.serverFout = true; err.code = data && data.code; err.status = r.status;
@@ -45,8 +57,8 @@ function werkAccountBij() {
   var w = document.getElementById('welkom-knoppen');
   if (w && serverModus()) {
     w.innerHTML = account
-      ? '<button class="btn btn-primary btn-lg" onclick="nieuwKavel()">' + ic('plus') + 'Eerste kavel analyseren</button>'
-      : '<button class="btn btn-primary btn-lg" onclick="vraagInloggen(\'registreren\')">Account maken</button><button class="btn btn-secondary btn-lg" onclick="vraagInloggen(\'inloggen\')">Inloggen</button>';
+      ? '<button class="btn btn-primary btn-lg" data-klik="nieuwKavel">' + ic('plus') + 'Eerste kavel analyseren</button>'
+      : '<button class="btn btn-primary btn-lg" data-klik="inloggen" data-a="registreren">Account maken</button><button class="btn btn-secondary btn-lg" data-klik="inloggen" data-a="inloggen">Inloggen</button>';
   }
 }
 // Nog te gebruiken: de rest van de maand (abonnement) plus het tegoed dat niet verloopt
@@ -75,23 +87,23 @@ function vraagInloggen(modus) {
   var h = '';
   if (modus !== 'vergeten') {
     h += '<div class="tabs" role="tablist">' +
-      '<button type="button" role="tab" class="' + (modus === 'inloggen' ? 'active' : '') + '" onclick="vraagInloggen(\'inloggen\')">Inloggen</button>' +
-      '<button type="button" role="tab" class="' + (modus === 'registreren' ? 'active' : '') + '" onclick="vraagInloggen(\'registreren\')">Account maken</button></div>';
+      '<button type="button" role="tab" class="' + (modus === 'inloggen' ? 'active' : '') + '" data-klik="inloggen" data-a="inloggen">Inloggen</button>' +
+      '<button type="button" role="tab" class="' + (modus === 'registreren' ? 'active' : '') + '" data-klik="inloggen" data-a="registreren">Account maken</button></div>';
   }
   if (modus === 'registreren') h += '<p class="help" style="margin:0 0 12px">' + welkomTekst() + (leesKeuze() ? ' Je koos ' + KIES_NAMEN[leesKeuze()] + ': na het bevestigen van je e-mailadres ga je direct door naar de betaling.' : (serverInfo && serverInfo.betalen ? ' Een bundel of abonnement kies je later, als je wilt.' : '')) + '</p>';
   if (modus === 'vergeten') h += '<p class="help" style="margin:0 0 12px">Vul je e-mailadres in. Je krijgt een link om een nieuw wachtwoord te kiezen.</p>';
-  h += '<div class="form-rij"><label for="li-email">E-mailadres</label><input class="input" id="li-email" type="email" autocomplete="email" onkeydown="if(event.key===\'Enter\')inlogVerstuur(\'' + modus + '\')"></div>';
+  h += '<div class="form-rij"><label for="li-email">E-mailadres</label><input class="input" id="li-email" type="email" autocomplete="email" data-enter="inlogVerstuur" data-a="' + modus + '"></div>';
   if (modus !== 'vergeten') {
     h += '<div class="form-rij"><label for="li-ww">Wachtwoord' + (modus === 'registreren' ? ' <span class="opt">(minstens 8 tekens)</span>' : '') + '</label>' +
-      '<input class="input" id="li-ww" type="password" autocomplete="' + (modus === 'registreren' ? 'new-password' : 'current-password') + '" onkeydown="if(event.key===\'Enter\')inlogVerstuur(\'' + modus + '\')"></div>';
+      '<input class="input" id="li-ww" type="password" autocomplete="' + (modus === 'registreren' ? 'new-password' : 'current-password') + '" data-enter="inlogVerstuur" data-a="' + modus + '"></div>';
   }
   if (modus === 'registreren' && serverInfo && serverInfo.turnstile_sitekey) h += '<div id="ts-widget" style="margin:4px 0 10px;min-height:65px"></div>';
   if (modus === 'registreren' && serverInfo && serverInfo.uitnodiging) {
-    h += '<div class="form-rij"><label for="li-code">Uitnodigingscode</label><input class="input" id="li-code" type="text" autocomplete="off" onkeydown="if(event.key===\'Enter\')inlogVerstuur(\'registreren\')"></div>';
-    if (serverInfo.toegang_aanvragen) h += '<button type="button" class="linkje" onclick="vraagToegang()">Nog geen code? Vraag toegang aan</button>';
+    h += '<div class="form-rij"><label for="li-code">Uitnodigingscode</label><input class="input" id="li-code" type="text" autocomplete="off" data-enter="inlogVerstuur" data-a="registreren"></div>';
+    if (serverInfo.toegang_aanvragen) h += '<button type="button" class="linkje" data-klik="vraagToegang">Nog geen code? Vraag toegang aan</button>';
   }
-  if (modus === 'inloggen') h += '<button type="button" class="linkje" onclick="vraagInloggen(\'vergeten\')">Wachtwoord vergeten?</button>';
-  if (modus === 'vergeten') h += '<button type="button" class="linkje" onclick="vraagInloggen(\'inloggen\')">Terug naar inloggen</button>';
+  if (modus === 'inloggen') h += '<button type="button" class="linkje" data-klik="inloggen" data-a="vergeten">Wachtwoord vergeten?</button>';
+  if (modus === 'vergeten') h += '<button type="button" class="linkje" data-klik="inloggen" data-a="inloggen">Terug naar inloggen</button>';
   if (modus === 'registreren' && window.VA_CONFIG.voorwaarden) h += '<p class="help">Door een account te maken ga je akkoord met de <a href="' + esc(window.VA_CONFIG.voorwaarden) + '" target="_blank" rel="noopener">voorwaarden</a>' + (window.VA_CONFIG.privacy ? ' en het <a href="' + esc(window.VA_CONFIG.privacy) + '" target="_blank" rel="noopener">privacybeleid</a>' : '') + '.</p>';
   h += '<div class="msg err" id="li-err" role="alert"></div>';
   openModal(titel, h, [
@@ -104,7 +116,7 @@ function vraagInloggen(modus) {
 // ── Toegang aanvragen: de beheerder krijgt een e-mail en kan een persoonlijke code sturen ──
 function vraagToegang() {
   var h = '<p class="help" style="margin:0 0 12px">Vul je e-mailadres in. De beheerder krijgt een bericht en stuurt je een persoonlijke code als je mag meedoen. Dat kan even duren.</p>' +
-    '<div class="form-rij"><label for="tg-email">E-mailadres</label><input class="input" id="tg-email" type="email" autocomplete="email" onkeydown="if(event.key===\'Enter\')toegangVerstuur()"></div>' +
+    '<div class="form-rij"><label for="tg-email">E-mailadres</label><input class="input" id="tg-email" type="email" autocomplete="email" data-enter="toegangVerstuur"></div>' +
     (serverInfo && serverInfo.turnstile_sitekey ? '<div id="ts-widget" style="margin:4px 0 10px;min-height:65px"></div>' : '') +
     '<div class="msg err" id="tg-err" role="alert"></div>';
   openModal('Toegang aanvragen', h, [
@@ -159,7 +171,7 @@ function toonTurnstile() {
 function vraagCode(melding) {
   if (!account) return;
   var h = '<p style="margin:0 0 14px">We hebben een code van 6 cijfers gestuurd naar <strong>' + esc(account.email) + '</strong>. Vul hem hieronder in. Zie je niets? Kijk ook bij ongewenste e-mail.</p>' +
-    '<input class="input code-veld" id="code-in" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Code van 6 cijfers" oninput="this.value=this.value.replace(/\\D/g,\'\');if(this.value.length===6)codeVerstuur()">' +
+    '<input class="input code-veld" id="code-in" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" aria-label="Code van 6 cijfers" data-invoer="codeInvoer">' +
     '<div class="msg err" id="code-err" role="alert"></div>';
   openModal('Bevestig je e-mailadres', h, [
     { label: 'Nieuwe code sturen', cls: 'btn-ghost', keepOpen: true, fn: codeOpnieuwVragen },
@@ -248,7 +260,7 @@ function toonAccount() {
     if (bund.length) {
       h += '<h3 class="acc-kop">Losse bundel</h3><p class="help" style="margin:0 0 8px">Eén keer betalen, verloopt niet.</p><div class="plan-grid">';
       bund.forEach(function(b) {
-        h += '<button type="button" class="plan-k" onclick="koopBundel(\'' + b.id + '\')">' + planInhoud(b.naam, prijzen[b.id], 'eenmalig', b.analyses) + '<span class="pk-actie">Koop bundel</span></button>';
+        h += '<button type="button" class="plan-k" data-klik="koopBundel" data-a="' + b.id + '">' + planInhoud(b.naam, prijzen[b.id], 'eenmalig', b.analyses) + '<span class="pk-actie">Koop bundel</span></button>';
       });
       h += '</div>';
     }
@@ -260,16 +272,16 @@ function toonAccount() {
         var inhoud = planInhoud(p.naam, prijzen[p.id], 'per maand', p.limiet, true);
         h += huidig || a.plan !== 'gratis'
           ? '<div class="plan-k' + (huidig ? ' huidig' : '') + '">' + inhoud + '<span class="pk-actie">' + (huidig ? 'Je huidige abonnement' : '') + '</span></div>'
-          : '<button type="button" class="plan-k" onclick="afrekenen(\'' + p.id + '\')">' + inhoud + '<span class="pk-actie">Kies ' + esc(p.naam) + '</span></button>';
+          : '<button type="button" class="plan-k" data-klik="afrekenen" data-a="' + p.id + '">' + inhoud + '<span class="pk-actie">Kies ' + esc(p.naam) + '</span></button>';
       });
       h += '</div>';
       if (a.plan !== 'gratis') h += '<p class="help">Overstappen of opzeggen doe je via Abonnement beheren.</p>';
     }
     h += '<p class="help betaalmiddelen">Betalen kan met iDEAL, Bancontact of creditcard. Alle prijzen zijn inclusief btw.</p>';
   }
-  h += '<h3 class="acc-kop">Sluittijden</h3><div class="acc-privacy" style="margin-top:6px"><button type="button" class="linkje" onclick="meldingenScherm()">' + ic('bell') + 'Meldingen op dit apparaat</button><button type="button" class="linkje" onclick="agendaKoppelen()">' + ic('calendar') + 'Agenda koppelen</button></div>';
-  h += '<div class="acc-privacy"><button type="button" class="linkje" onclick="vraagReview()">' + ic('star') + 'Review schrijven</button><button type="button" class="linkje" onclick="downloadGegevens()">' + ic('download') + 'Mijn gegevens downloaden</button>' +
-    '<button type="button" class="linkje gevaar" onclick="vraagVerwijderen()">Account verwijderen</button></div>';
+  h += '<h3 class="acc-kop">Sluittijden</h3><div class="acc-privacy" style="margin-top:6px"><button type="button" class="linkje" data-klik="meldingenScherm">' + ic('bell') + 'Meldingen op dit apparaat</button><button type="button" class="linkje" data-klik="agendaKoppelen">' + ic('calendar') + 'Agenda koppelen</button></div>';
+  h += '<div class="acc-privacy"><button type="button" class="linkje" data-klik="vraagReview">' + ic('star') + 'Review schrijven</button><button type="button" class="linkje" data-klik="downloadGegevens">' + ic('download') + 'Mijn gegevens downloaden</button>' +
+    '<button type="button" class="linkje gevaar" data-klik="vraagVerwijderen">Account verwijderen</button></div>';
   var acties = [{ label: 'Uitloggen', cls: 'btn-ghost', fn: uitloggen }];
   if (a.plan !== 'gratis' || a.abonnement_status) acties.push({ label: 'Abonnement beheren', cls: 'btn-secondary', keepOpen: true, fn: openPortaal });
   acties.push({ label: 'Sluiten', cls: 'btn-primary' });
@@ -344,7 +356,7 @@ async function vraagReview() {
   reviewSterren = bestaand ? bestaand.sterren : 0;
   var h = '<p style="margin:0 0 12px">Hoe bevalt Veiling Analyser? Je review komt op de website, ook als hij kritisch is.</p>' +
     '<fieldset class="sterren"><legend>Aantal sterren</legend>' + [1, 2, 3, 4, 5].map(function(n) {
-      return '<button type="button" class="ster" data-n="' + n + '" aria-label="' + n + (n === 1 ? ' ster' : ' sterren') + '" onclick="kiesSterren(' + n + ')">' + ic('star') + '</button>';
+      return '<button type="button" class="ster" data-n="' + n + '" aria-label="' + n + (n === 1 ? ' ster' : ' sterren') + '" data-klik="kiesSterren">' + ic('star') + '</button>';
     }).join('') + '</fieldset>' +
     '<div class="form-rij"><label for="rv-tekst">Je ervaring</label><textarea class="input" id="rv-tekst" rows="4" maxlength="600"></textarea></div>' +
     '<div class="form-rij"><label for="rv-naam">Naam op de website <span class="opt">(bijv. voornaam en woonplaats)</span></label><input class="input" id="rv-naam" maxlength="40" autocomplete="off"></div>' +
@@ -384,7 +396,7 @@ function vraagVerwijderen() {
   var h = '<p style="margin:0 0 10px">Hiermee verwijder je je account <strong>' + esc(account.email) + '</strong> en de kavels die op de server staan. Dit kan niet ongedaan worden gemaakt.</p>' +
     (abo ? '<div class="note">' + ic('alert') + '<span>Je abonnement stopt direct. De lopende periode wordt niet terugbetaald.</span></div>' : '') +
     '<p class="help" style="margin:0 0 12px">Ook de kavels op dit apparaat worden gewist. Wil je ze bewaren, download dan eerst je gegevens.</p>' +
-    '<div class="form-rij"><label for="vw-ww">Vul je wachtwoord in om te bevestigen</label><input class="input" id="vw-ww" type="password" autocomplete="current-password" onkeydown="if(event.key===\'Enter\')verwijderAccount()"></div>' +
+    '<div class="form-rij"><label for="vw-ww">Vul je wachtwoord in om te bevestigen</label><input class="input" id="vw-ww" type="password" autocomplete="current-password" data-enter="verwijderAccount"></div>' +
     '<div class="msg err" id="vw-err" role="alert"></div>';
   openModal('Account verwijderen', h, [
     { label: 'Annuleren', cls: 'btn-secondary' },
