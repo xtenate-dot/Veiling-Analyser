@@ -261,7 +261,7 @@ function prijzenInhoud(nl) {
     'Unused subscription analyses expire at the end of the month. Bundles do not.',
     'To prevent abuse, you can run up to 20 analyses an hour; 40 with Trader and 60 with Pro.'
   ]).map(x => `<li>${x}</li>`).join('')}</ul>
-  <p style="margin-top:14px">${nl ? 'Betalen kan met' : 'Pay with'}</p><div class="betaal"><span>iDEAL</span><span>Bancontact</span><span>${nl ? 'Creditcard' : 'Credit card'}</span></div>
+  <p style="margin-top:14px">${nl ? 'Betalen kan met' : 'Pay with'}</p><div class="betaal"><span>iDEAL</span><span>Bancontact</span><span>PayPal</span><span>${nl ? 'Creditcard' : 'Credit card'}</span></div>
   <p class="bron" style="margin-top:14px">${nl ? 'Betalen gaat via Stripe. Je betaalgegevens gaan rechtstreeks naar Stripe; wij zien ze niet.' : 'Payments are handled by Stripe. Your payment details go straight to Stripe; we never see them.'}</p>
 </div></section>`;
 }
