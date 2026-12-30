@@ -124,7 +124,7 @@ async function deelKavel(idx) {
 var batchBezig = false;
 function openBatch() {
   if (batchBezig) { toast('Er loopt al een reeks analyses.'); return; }
-  var h = '<p class="help" style="margin:0 0 10px">Plak één link per regel. Ze worden na elkaar geanalyseerd met het huidige bod van de kavelpagina. Elke link telt als één analyse.</p>' +
+  var h = '<p class="help" style="margin:0 0 10px">Plak één link per regel. Ze worden na elkaar geanalyseerd met het huidige bod van de kavelpagina. Elke link telt als één analyse. Hooguit ' + batchMax() + ' links per keer.</p>' +
     '<textarea class="textarea" id="batch-links" rows="7" placeholder="https://…&#10;https://…"></textarea><div id="batch-lijst"></div><div class="msg err" id="batch-err" role="alert"></div>';
   openModal('Meerdere kavels analyseren', h, [
     { label: 'Sluiten', cls: 'btn-secondary' },
@@ -148,13 +148,20 @@ function openBatch() {
 function batchLinks(tekst) {
   var gezien = {};
   return (String(tekst).match(/https?:\/\/[^\s<>"']+/gi) || []).map(function(u) { return u.replace(/[),.;]+$/, ''); })
-    .filter(function(u) { if (gezien[u]) return false; gezien[u] = 1; return true; }).slice(0, 25);
+    .filter(function(u) { if (gezien[u]) return false; gezien[u] = 1; return true; }).slice(0, batchMax());
+}
+// Niet meer links tegelijk dan er per uur geanalyseerd mogen worden
+function batchMax() {
+  var u = serverModus() && account && account.per_uur;
+  return u > 0 ? Math.min(25, u) : 25;
 }
 async function startBatch() {
   var links = batchLinks(document.getElementById('batch-links').value);
   if (!links.length) { toonMsg('batch-err', 'Plak minstens één link die begint met https://.'); return; }
   if (serverModus() && !account) { vraagInloggen('inloggen'); return; }
   if (!serverModus() && !getApiKey()) { toonMsg('batch-err', 'Voer eerst je API-sleutel in.'); return; }
+  var geplakt = (String(document.getElementById('batch-links').value).match(/https?:\/\/[^\s<>"']+/gi) || []).length;
+  if (geplakt > links.length && links.length === batchMax()) toast('Alleen de eerste ' + links.length + ' links worden geanalyseerd. Plak de rest daarna opnieuw.');
   batchBezig = true;
   var knop = document.querySelector('#modal-actions .btn-primary'); if (knop) knop.disabled = true;
   document.getElementById('batch-links').style.display = 'none';
@@ -207,7 +214,7 @@ function linkUitParameters() {
 function bladwijzerHtml() {
   var app = location.href.split(/[?#]/)[0];
   var code = "javascript:location.href='" + app + "?url='+encodeURIComponent(location.href)";
-  return '<p>Sleep deze knop naar je bladwijzerbalk: <a class="btn btn-secondary btn-sm" href="' + esc(code) + '" onclick="event.preventDefault();toast(\'Sleep de knop naar je bladwijzerbalk.\')">' + ic('gavel') + 'Analyseer kavel</a></p>' +
+  return '<p>Sleep deze knop naar je bladwijzerbalk: <a class="btn btn-secondary btn-sm" href="' + esc(code) + '" data-klik="bladwijzerUitleg">' + ic('gavel') + 'Analyseer kavel</a></p>' +
     '<p>Sta je op een kavelpagina, klik dan op de bladwijzer. De app opent met de link al ingevuld.</p>' +
     '<p>Op je telefoon: installeer de app via &ldquo;Toevoegen aan beginscherm&rdquo;. Op Android kun je daarna in je browser op Delen tikken en Veiling Analyser kiezen.</p>';
 }
@@ -308,7 +315,7 @@ function biedLadderHtml(d, idx) {
     h += '<tr' + (r.label ? ' class="bl-' + (r.label === 'maximaal' ? 'max' : r.label === 'quitte' ? 'quitte' : 'nu') + '"' : '') + '><td>' + fmt(r.bod) + (r.label ? '<small>' + esc(r.label) + '</small>' : '') + '</td><td>' + fmt(r.totaal) + '</td><td class="' + cls + '">' + fmtS(r.winst) + '</td><td class="' + cls + '">' + (r.marge != null ? Math.round(r.marge) + '%' : '-') + '</td></tr>';
   });
   h += '</tbody></table>';
-  if (idx >= 0) h += '<div class="bl-acties"><button class="btn btn-secondary btn-sm" onclick="exporteerBiedingen(' + idx + ')">' + ic('download') + 'Alle biedingen naar Excel</button></div>';
+  if (idx >= 0) h += '<div class="bl-acties"><button class="btn btn-secondary btn-sm" data-klik="exporteerBiedingen" data-a="' + idx + '">' + ic('download') + 'Alle biedingen naar Excel</button></div>';
   return h;
 }
 function exporteerBiedingen(idx) {
@@ -414,8 +421,8 @@ function agendaKeuze(idx) {
   var h = '<p class="help" style="margin:0 0 12px">Zet de sluittijd van dit kavel in je agenda, met een herinnering een kwartier van tevoren.</p><div class="ag-knoppen">' +
     '<a class="btn btn-secondary" href="' + esc(googleAgendaUrl(k)) + '" target="_blank" rel="noopener">' + ic('calendar') + 'Google Agenda</a>' +
     '<a class="btn btn-secondary" href="' + esc(outlookAgendaUrl(k)) + '" target="_blank" rel="noopener">' + ic('calendar') + 'Outlook</a>' +
-    '<button class="btn btn-secondary" type="button" onclick="zetInAgenda(' + idx + ')">' + ic('download') + 'Apple Agenda of ander (bestand)</button></div>';
-  if (serverModus() && account) h += '<div class="note" style="margin-top:14px">' + ic('info') + '<span>Handiger: koppel je agenda één keer, dan staan de sluittijden van al je kavels er vanzelf in. <button type="button" class="linkje" onclick="agendaKoppelen()">Agenda koppelen</button></span></div>';
+    '<button class="btn btn-secondary" type="button" data-klik="zetInAgenda" data-a="' + idx + '">' + ic('download') + 'Apple Agenda of ander (bestand)</button></div>';
+  if (serverModus() && account) h += '<div class="note" style="margin-top:14px">' + ic('info') + '<span>Handiger: koppel je agenda één keer, dan staan de sluittijden van al je kavels er vanzelf in. <button type="button" class="linkje" data-klik="agendaKoppelen">Agenda koppelen</button></span></div>';
   openModal('In je agenda zetten', h, [{ label: 'Sluiten', cls: 'btn-secondary' }]);
 }
 function agendaLinks(url) {
@@ -432,7 +439,7 @@ function agendaKoppelScherm(url) {
     '<div class="ag-knoppen"><a class="btn btn-primary" href="' + esc(l.webcal) + '">' + ic('calendar') + 'iPhone, iPad of Mac</a>' +
     '<a class="btn btn-secondary" href="' + esc(l.google) + '" target="_blank" rel="noopener">' + ic('calendar') + 'Google Agenda</a>' +
     '<a class="btn btn-secondary" href="' + esc(l.outlook) + '" target="_blank" rel="noopener">' + ic('calendar') + 'Outlook</a></div>' +
-    '<label class="ctl-l" for="ag-url" style="margin-top:14px">Of kopieer de link</label><div style="display:flex;gap:8px"><input class="input" id="ag-url" readonly value="' + esc(url) + '"><button class="btn btn-secondary" type="button" onclick="kopieerAgendaLink()">Kopieer</button></div>' +
+    '<label class="ctl-l" for="ag-url" style="margin-top:14px">Of kopieer de link</label><div style="display:flex;gap:8px"><input class="input" id="ag-url" readonly value="' + esc(url) + '"><button class="btn btn-secondary" type="button" data-klik="kopieerAgendaLink">Kopieer</button></div>' +
     '<div class="help">Deze link is persoonlijk: wie hem heeft, ziet de titels en sluittijden van je kavels. Deel hem niet. Je kunt hem altijd vervangen door een nieuwe.</div>';
 }
 async function kopieerAgendaLink() {
@@ -483,7 +490,7 @@ async function meldingenScherm() {
     h = isIos()
       ? '<p class="help" style="margin:0 0 10px">Op een iPhone of iPad werken meldingen alleen als de app op je beginscherm staat (iOS 16.4 of nieuwer).</p><ol class="help" style="margin:0 0 10px 18px;padding:0"><li>Tik in Safari op de deelknop (het vierkantje met de pijl).</li><li>Kies <b>Zet op beginscherm</b>.</li><li>Open de app vanaf je beginscherm en zet hier de meldingen aan.</li></ol>'
       : '<p class="help" style="margin:0">Deze browser ondersteunt geen meldingen. Probeer Chrome, Edge of Firefox, of zet de sluittijden in je agenda.</p>';
-    h += '<div class="note">' + ic('info') + '<span>Ondertussen kun je je agenda koppelen: dan krijg je een herinnering via je agenda. <button type="button" class="linkje" onclick="agendaKoppelen()">Agenda koppelen</button></span></div>';
+    h += '<div class="note">' + ic('info') + '<span>Ondertussen kun je je agenda koppelen: dan krijg je een herinnering via je agenda. <button type="button" class="linkje" data-klik="agendaKoppelen">Agenda koppelen</button></span></div>';
     openModal('Meldingen', h, [{ label: 'Sluiten', cls: 'btn-primary' }]);
     return;
   }

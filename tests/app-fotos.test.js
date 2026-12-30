@@ -17,6 +17,8 @@ const info = async () => (await fetch('http://localhost:8787/__test/foto-info'))
   await page.goto('http://localhost:8080/app.html');
   await page.waitForFunction(() => window.serverInfo);
   await page.click('#welkom-knoppen >> text=Account maken');
+  // De app zet zelf de cursor in het eerste veld; daarop wachten, anders belandt het wachtwoord soms in dat veld
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'li-email');
   await page.fill('#li-email', 'fotos' + Date.now() + '@voorbeeld.nl'); await page.fill('#li-ww', 'geheim123');
   await page.click('#modal-actions .btn-primary');
   await page.waitForFunction(() => window.account && window.account.email);
@@ -65,6 +67,40 @@ const info = async () => (await fetch('http://localhost:8787/__test/foto-info'))
   const i2 = await info();
   check('De AI kreeg alleen de goede foto', i2.beelden === 1, i2);
   check('Melding dat 1 foto niet kon worden gelezen', /1 foto kon niet worden gelezen/.test(await toasts()), await toasts());
+
+  // 5. Grote telefoonfoto en meteen op analyseren tikken: hij gaat mee, en verkleind
+  const groot = Buffer.from((await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 4000; c.height = 3000; const g = c.getContext('2d'); for (let i = 0; i < 4000; i++) { g.fillStyle = 'hsl(' + (i % 360) + ',80%,50%)'; g.fillRect(Math.random() * 4000, Math.random() * 3000, 200, 200); } return c.toDataURL('image/png'); })).split(',')[1], 'base64');
+  await page.evaluate(() => { resetFormulier(); nieuwKavel(); });
+  await page.fill('#kavel-url', 'https://www.testveiling.nl/kavel/90');
+  await page.setInputFiles('#foto-input', [{ name: 'groot.png', mimeType: 'image/png', buffer: groot }]);
+  await page.evaluate(() => { analyseer(); analyseer(); });
+  await page.waitForSelector('#analyse-result .hero', { timeout: 30000 });
+  const i3 = await info();
+  check('Direct analyseren: de grote foto gaat toch mee', i3.beelden === 1, i3);
+  await page.evaluate(() => { resetFormulier(); nieuwKavel(); });
+  await page.setInputFiles('#foto-input', [{ name: 'groot.png', mimeType: 'image/png', buffer: groot }]);
+  await page.waitForFunction(() => imgs.length === 1, null, { timeout: 30000 });
+  const maat = await page.evaluate(() => new Promise(r => { const i = new Image(); i.onload = () => r([Math.max(i.width, i.height), imgs[0].mediaType, imgs[0].base64.length]); i.src = 'data:' + imgs[0].mediaType + ';base64,' + imgs[0].base64; }));
+  check('Foto is meteen verkleind tot 1024 pixels JPEG', maat[0] === 1024 && maat[1] === 'image/jpeg' && maat[2] < 1500000, [groot.length, maat]);
+
+  // 6. Server antwoordt niet: duidelijke melding en de knop doet het weer
+  await page.route('**/api/analyse', () => {});
+  await page.evaluate(() => { window.VA_CONFIG.analyse_max_ms = 1500; });
+  await page.fill('#kavel-url', 'https://www.testveiling.nl/kavel/91');
+  // Twee keer tegelijk starten (foto's al klaar) mag maar één aanvraag geven, dus ook maar één keer tegoed
+  let dubbel = 0; const telDubbel = r => { if (r.url().endsWith('/api/analyse')) dubbel++; }; page.on('request', telDubbel);
+  await page.evaluate(() => { analyseer(); analyseer(); });
+  await page.waitForSelector('#analyse-err', { state: 'visible', timeout: 8000 });
+  page.off('request', telDubbel);
+  check('Dubbel starten geeft één aanvraag', dubbel === 1, dubbel);
+  const melding = await page.textContent('#analyse-err');
+  check('Te lang wachten: afgebroken met eerlijke uitleg', /duurt te lang/.test(melding) && /meegeteld/.test(melding), melding);
+  check('De analyseknop is weer te gebruiken', await page.isEnabled('#analyse-btn'));
+  await page.unroute('**/api/analyse');
+  await page.route('**/api/analyse', r => r.abort());
+  await page.click('#analyse-btn'); await page.waitForTimeout(600);
+  const weg = await page.textContent('#analyse-err');
+  check('Verbinding weg tijdens analyse: melding noemt dat', /verbinding viel weg/.test(weg), weg);
 
   check('Geen JavaScript-fouten', jsFouten.length === 0, jsFouten);
   await b.close();

@@ -44,4 +44,29 @@ t('niet getest of werking onbekend geeft een waarschuwing, maar telt niet als de
   assert.ok(K.ongetestWaarschuwing(null, 'ongetest'));
   assert.ok(K.ongetestWaarschuwing({ staat_toelichting: 'niet getest' }, ''));
 });
+t('partij: verzending en reparatie per verkocht stuk, overige kosten één keer', () => {
+  assert.strictEqual(K.verkoopKostenTotaal(600, { vast: 5, verzend: 4, reparatie: 1, platform: 0.1, stuks: 14 }), 5 + 14 * 5 + 60);
+  assert.strictEqual(K.verkoopKostenTotaal(600, { verzend: 4, stuks: 1 }), 4);
+});
+const advs = (p) => p.map(x => ({ prijs: x, past: true, bevestigd: true }));
+t('wegstrepen: een te dure advertentie verlaagt de verwachte prijs', () => {
+  const a = advs([80, 85, 90, 150]); a[3].uitgesloten = true;
+  const r = K.herwaardeerZonder(a);
+  assert.strictEqual(r.onvoldoende, false); assert.ok(Math.abs(r.factor - 85 / 87.5) < 1e-9);
+});
+t('wegstrepen verhoogt de verwachte prijs nooit', () => {
+  const a = advs([40, 80, 85, 90]); a[0].uitgesloten = true;
+  assert.strictEqual(K.herwaardeerZonder(a).factor, 1);
+});
+t('wegstrepen: minder dan 3 over, geen controleerbare links of te uiteenlopend = geen advies', () => {
+  const a = advs([80, 85, 90]); a[0].uitgesloten = true;
+  assert.strictEqual(K.herwaardeerZonder(a).onvoldoende, true);
+  const b = advs([80, 85, 90, 95]); b[0].uitgesloten = true; b[1].bevestigd = false;
+  assert.strictEqual(K.herwaardeerZonder(b).onvoldoende, true);
+  const c = advs([20, 85, 90, 95]); c[1].uitgesloten = true;
+  assert.strictEqual(K.herwaardeerZonder(c).onvoldoende, true);
+});
+t('wegstrepen: niets weggestreept verandert niets', () => {
+  assert.deepStrictEqual(K.herwaardeerZonder(advs([80, 85])), { factor: 1, onvoldoende: false, reden: null, over: 2 });
+});
 console.log(n + ' tests ok');

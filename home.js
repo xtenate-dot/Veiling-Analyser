@@ -47,7 +47,7 @@ function homeRij(k) {
   var sub = [];
   if (isFinite(sl) && sl > Date.now()) sub.push('<span class="hr-tijd' + (sl - Date.now() < 3 * 3600000 ? ' snel' : '') + '">' + resterend(sl) + '</span>');
   sub.push(esc(veilingVan(k)));
-  return '<button type="button" class="home-rij" onclick="openDetail(' + idx + ')">' +
+  return '<button type="button" class="home-rij" data-klik="openDetail" data-a="' + idx + '">' +
     '<span class="kc-thumb">' + thumbHtml(k) + '</span>' +
     '<span class="hr-tekst"><b>' + esc(k.titel || 'Onbekend') + '</b><span>' + sub.join('<span class="hr-sep"></span>') + '</span></span>' +
     '<span class="hr-rechts"><span class="pill pill-' + a.key + '">' + a.label + '</span><span class="hr-bod">' + (k.maxBod > 0 ? 'max ' + fmt(k.maxBod) : '&nbsp;') + '</span></span></button>';
@@ -66,18 +66,18 @@ function renderHome() {
   if (ingelogdNodig) {
     h += '<div class="home-grid"><div class="card home-snel"><h2>Begin gratis</h2><p class="help" style="margin:0 0 16px">Maak een account. ' + esc(welkomTekst()) + '</p>' +
       '<ul class="voordelen"><li>' + ic('check') + 'Echte advertenties, met links om na te kijken</li><li>' + ic('check') + 'Opgeld, vaste kosten en btw van de veiling doorgerekend</li><li>' + ic('check') + 'Je kavels op telefoon en computer</li></ul>' +
-      '<div class="btns" id="welkom-knoppen"><button class="btn btn-primary btn-lg" onclick="vraagInloggen(\'registreren\')">Account maken</button><button class="btn btn-secondary btn-lg" onclick="vraagInloggen(\'inloggen\')">Inloggen</button></div></div>' +
+      '<div class="btns" id="welkom-knoppen"><button class="btn btn-primary btn-lg" data-klik="inloggen" data-a="registreren">Account maken</button><button class="btn btn-secondary btn-lg" data-klik="inloggen" data-a="inloggen">Inloggen</button></div></div>' +
       voorbeeldKaartje() + '</div>' + zoWerktHet();
     box.innerHTML = h + installKaart() + juridischeLinks();
     return;
   }
 
-  h += '<div class="home-grid"><form class="card home-snel" onsubmit="snelAnalyse(event)" novalidate>' +
+  h += '<div class="home-grid"><form class="card home-snel" data-verstuur="snelAnalyse" novalidate>' +
     '<label for="snel-url" class="snel-l">Plak de link van een kavel</label>' +
     '<div class="snel-rij"><input class="input" id="snel-url" type="url" inputmode="url" autocomplete="off" placeholder="https://…" aria-describedby="snel-help">' +
-    '<button type="button" class="btn btn-secondary" onclick="plakLink()">' + ic('clipboard') + 'Plakken</button></div>' +
+    '<button type="button" class="btn btn-secondary" data-klik="plakLink">' + ic('clipboard') + 'Plakken</button></div>' +
     '<button type="submit" class="btn btn-primary btn-lg btn-block">Analyseer kavel</button>' +
-    '<div class="help" id="snel-help">Werkt met elke veilingsite. Meerdere links? <button type="button" class="linkje" onclick="openBatch()">Plak een lijst</button></div>' +
+    '<div class="help" id="snel-help">Werkt met elke veilingsite. Meerdere links? <button type="button" class="linkje" data-klik="openBatch">Plak een lijst</button></div>' +
     '<div class="msg err" id="snel-err" role="alert"></div></form>';
   if (nieuw) h += voorbeeldKaartje();
   else {
@@ -86,12 +86,12 @@ function renderHome() {
     var winst = 0, nVerkocht = 0;
     kavels.forEach(function(k) { var w = winstVan(k); if (w != null) { winst += w; nVerkocht++; } });
     h += '<div class="home-tegels">' +
-      '<button type="button" class="tegel" onclick="actieveFilter=\'kopen\';switchTab(\'overzicht\')"><span>Aanraders</span><b class="pos">' + nKopen + '</b></button>' +
-      '<button type="button" class="tegel" onclick="switchTab(\'overzicht\')"><span>Sluiten binnen 24 uur</span><b>' + vandaag + '</b></button>' +
-      '<button type="button" class="tegel" onclick="switchTab(\'gewonnen\')"><span>Winst op verkochte kavels</span><b class="' + (winst > 0 ? 'pos' : '') + '">' + (nVerkocht ? fmtS(winst) : '-') + '</b></button>';
+      '<button type="button" class="tegel" data-klik="filterTab" data-a="kopen"><span>Aanraders</span><b class="pos">' + nKopen + '</b></button>' +
+      '<button type="button" class="tegel" data-klik="tab" data-a="overzicht"><span>Sluiten binnen 24 uur</span><b>' + vandaag + '</b></button>' +
+      '<button type="button" class="tegel" data-klik="tab" data-a="gewonnen"><span>Winst op verkochte kavels</span><b class="' + (winst > 0 ? 'pos' : '') + '">' + (nVerkocht ? fmtS(winst) : '-') + '</b></button>';
     if (serverModus() && account) {
       var nog = beschikbaar();
-      h += '<button type="button" class="tegel" onclick="toonAccount()"><span>Analyses te gebruiken</span><b class="' + (nog <= 0 ? 'neg' : '') + '">' + nog + '</b></button>';
+      h += '<button type="button" class="tegel" data-klik="toonAccount"><span>Analyses te gebruiken</span><b class="' + (nog <= 0 ? 'neg' : '') + '">' + nog + '</b></button>';
     }
     h += '</div>';
   }
@@ -105,7 +105,7 @@ function renderHome() {
     var recent = actief.filter(function(k) { return !gezien[k.id]; })
       .sort(function(a, b) { return (b.toegevoegd || 0) - (a.toegevoegd || 0); }).slice(0, 4);
     if (sluitend.length) h += '<section class="home-lijst"><div class="hl-kop"><h2>Sluit binnenkort</h2></div>' + sluitend.map(homeRij).join('') + '</section>';
-    if (recent.length) h += '<section class="home-lijst"><div class="hl-kop"><h2>Recent geanalyseerd</h2><button type="button" class="linkje" onclick="switchTab(\'overzicht\')">Alle kavels</button></div>' + recent.map(homeRij).join('') + '</section>';
+    if (recent.length) h += '<section class="home-lijst"><div class="hl-kop"><h2>Recent geanalyseerd</h2><button type="button" class="linkje" data-klik="tab" data-a="overzicht">Alle kavels</button></div>' + recent.map(homeRij).join('') + '</section>';
   } else {
     h += zoWerktHet();
   }
@@ -148,8 +148,8 @@ function installKaart() {
   if (!installPrompt && !ios) return '';
   return '<div class="card install-kaart"><div class="ik-ico">' + ic('download') + '</div><div class="ik-tekst"><b>Zet de app op je beginscherm</b><span>' +
     (installPrompt ? 'Dan open je hem met één tik, net als een gewone app.' : 'Tik onderin Safari op Delen en kies Zet op beginscherm.') + '</span></div>' +
-    (installPrompt ? '<button class="btn btn-primary btn-sm" onclick="installeer()">Installeren</button>' : '') +
-    '<button class="btn btn-ghost btn-icon btn-sm" onclick="installWeg()" aria-label="Niet meer tonen">' + ic('x') + '</button></div>';
+    (installPrompt ? '<button class="btn btn-primary btn-sm" data-klik="installeer">Installeren</button>' : '') +
+    '<button class="btn btn-ghost btn-icon btn-sm" data-klik="installWeg" aria-label="Niet meer tonen">' + ic('x') + '</button></div>';
 }
 async function installeer() {
   if (!installPrompt) return;

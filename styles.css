@@ -163,6 +163,12 @@ h1,h2,h3,h4{font-family:var(--ff-d);letter-spacing:-.015em;font-weight:650}
 .seg{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:3px;background:var(--surface-2);border-radius:10px;margin-bottom:10px}
 .seg button{height:34px;border-radius:8px;font-size:13.5px;font-weight:600;color:var(--ink-2);display:flex;align-items:center;justify-content:center;gap:6px;transition:background .12s,color .12s}
 .seg button.active{background:var(--surface);color:var(--ink);box-shadow:0 1px 2px rgba(20,23,31,.12)}
+.seg.drie{grid-template-columns:1fr 1fr 1fr}
+.modus-seg{margin-bottom:16px}
+.w-hero .w-waarde{font-size:40px;font-weight:700;line-height:1.1;margin:4px 0}
+.w-hero .w-bereik{color:var(--ink-2);margin-bottom:10px}
+.w-hero h2{margin:8px 0 2px;font-size:18px}
+.w-hero .btn-block{margin-top:12px}
 .veiling-hint{display:none;align-items:center;gap:8px;margin-top:8px;padding:8px 10px;border-radius:var(--r-sm);font-size:13px;background:var(--surface-2);color:var(--ink-2)}
 .veiling-hint.on{display:flex}
 .veiling-hint.unknown{background:var(--warn-soft);color:var(--warn)}
@@ -460,6 +466,12 @@ details.faq .fb ul{padding-left:20px}
 .modal{max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);display:flex;flex-direction:column}
 .modal .mb{overflow-y:auto;flex:1 1 auto;min-height:0;-webkit-overflow-scrolling:touch}
 .modal h3,.modal-actions{flex:0 0 auto}
+/* De pagina achter een venster schuift niet mee */
+html.modal-open,html.modal-open body{overflow:hidden}
+.modal .mb{overscroll-behavior:contain}
+/* Op aanraakschermen alleen invagen: een verschuivend venster kan het scrollen in Safari blokkeren */
+@media (pointer:coarse){.modal{animation-name:vaag}}
+@keyframes vaag{from{opacity:0}to{opacity:1}}
 .modal-actions{padding-top:4px}
 
 /* ── Huisstijl: componenten ──────────────────────────────────── */
