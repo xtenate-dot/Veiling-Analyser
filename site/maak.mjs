@@ -308,10 +308,10 @@ const GIDS = [
   },
   {
     slug: 'nedveiling', naam: 'Nedveiling', land: 'Nederland',
-    kort: '15% opgeld, plus btw over het opgeld',
-    cijfers: [['Opgeld', '15%', 'tenzij vooraf anders vermeld'], ['Btw', '21%', 'over het opgeld'], ['Vaste kosten per kavel', 'Geen', 'in de voorwaarden']],
-    voorbeeld: { bod: 100, regels: [['Opgeld 15%', 15], ['Btw 21% over het opgeld', 3.15]], totaal: 118.15, noot: 'Komt er bij een kavel ook btw over het bod, dan staat dat bij het kavel. Bezorgkosten komen er bij als je laat bezorgen.' },
-    tekst: '<p>Volgens de voorwaarden van Nedveiling is het opgeld 15% van je bod, tenzij Nedveiling vóór de veiling een ander bedrag noemt. Over het opgeld betaal je btw. Vaste kosten per kavel staan niet in de voorwaarden; alleen bij te laat betalen rekent Nedveiling €10 administratiekosten.</p>',
+    kort: '15% opgeld, btw over bod en opgeld',
+    cijfers: [['Opgeld', '15%', 'tenzij vooraf anders vermeld'], ['Btw', '21%', 'over bod en opgeld'], ['Vaste kosten per kavel', 'Geen', 'in de voorwaarden']],
+    voorbeeld: { bod: 100, regels: [['Opgeld 15%', 15], ['Btw 21% over €115,00', 24.15]], totaal: 139.15, noot: 'Geldt bij een kavel een andere btw-regel, dan staat dat bij het kavel. Bezorgkosten komen er bij als je laat bezorgen.' },
+    tekst: '<p>Volgens de voorwaarden van Nedveiling is het opgeld 15% van je bod, tenzij Nedveiling vóór de veiling een ander bedrag noemt. Volgens de voorwaarden komt de btw bovenop zowel het bod als het opgeld. Vaste kosten per kavel staan niet in de voorwaarden; alleen bij te laat betalen rekent Nedveiling €10 administratiekosten.</p>',
     bron: 'Veilingvoorwaarden Nedveiling (pdf)', bronUrl: 'https://www.nedveiling.nl/files/terms.pdf'
   }
 ];
