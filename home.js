@@ -77,7 +77,7 @@ function renderHome() {
     '<div class="snel-rij"><input class="input" id="snel-url" type="url" inputmode="url" autocomplete="off" placeholder="https://…" aria-describedby="snel-help">' +
     '<button type="button" class="btn btn-secondary" data-klik="plakLink">' + ic('clipboard') + 'Plakken</button></div>' +
     '<button type="submit" class="btn btn-primary btn-lg btn-block">Analyseer kavel</button>' +
-    '<div class="help" id="snel-help">Werkt met elke veilingsite. Meerdere links? <button type="button" class="linkje" data-klik="openBatch">Plak een lijst</button></div>' +
+    '<div class="help" id="snel-help">Werkt met elke veilingsite. Meerdere links? <button type="button" class="linkje" data-klik="openBatch">Plak een lijst</button><br>Geen link? <button type="button" class="linkje" data-klik="openWaardecheck">Doe een waardecheck met een foto</button></div>' +
     '<div class="msg err" id="snel-err" role="alert"></div></form>';
   if (nieuw) h += voorbeeldKaartje();
   else {

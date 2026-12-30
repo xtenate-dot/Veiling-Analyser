@@ -12,8 +12,17 @@ function kiesModus(m) {
   ['kavel', 'waarde'].forEach(function(x) {
     var b = wEl('modus-' + x); b.classList.toggle('active', x === m); b.setAttribute('aria-pressed', x === m ? 'true' : 'false');
   });
+  markeerModus();
   if (m === 'waarde') wHerstel();
 }
+// Kavel analyseren en Waardecheck delen één scherm: licht in het menu op wat er echt openstaat
+function markeerModus() {
+  var waarde = wEl('waarde-deel').style.display !== 'none', hier = huidigeTab === 'analyse';
+  var a = document.querySelector('.nav-item[data-tab="analyse"]'), b = wEl('nav-waarde');
+  if (a) a.classList.toggle('active', hier && !waarde);
+  if (b) b.classList.toggle('active', hier && waarde);
+}
+function openWaardecheck() { switchTab('analyse'); kiesModus('waarde'); }
 function wKiesStaat(s) {
   wStaat = W_STAAT_TXT[s] ? s : 'werkt';
   Object.keys(W_STAAT_TXT).forEach(function(x) { var b = wEl('w-staat-' + x); b.classList.toggle('active', x === wStaat); b.setAttribute('aria-pressed', x === wStaat ? 'true' : 'false'); });
