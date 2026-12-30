@@ -54,6 +54,27 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
   k = await analyse('https://www.testveiling.nl/kavel/90');
   check('Leeg: de standaardinstelling (€10) geldt', k.verkoopkosten == null && k.maxBod === 38, [k.verkoopkosten, k.maxBod]);
 
+  // Foute advertentie wegstrepen en terugzetten
+  const vooraf = await page.evaluate(() => ({ bod: kavels[0].maxBod, gem: kavels[0].prijzen.marktplaats.gemiddeld, n: kavels[0].prijzen.tweedehands.length }));
+  await page.locator('#analyse-result .adv-weg').first().click();
+  let na = await page.evaluate(() => ({ bod: kavels[0].maxBod, niveau: kavels[0].prijzen.betrouwbaarheid.niveau, tekst: document.getElementById('analyse-result').textContent }));
+  check('Wegstrepen: advertentie gemarkeerd', /Door jou weggestreept/.test(na.tekst), vooraf);
+  check('Wegstrepen met te weinig over: geen maximaal bod', vooraf.n > 3 || (na.bod === null && na.niveau === 'onvoldoende'), na.bod);
+  check('Wegstrepen verhoogt het bod nooit', na.bod === null || na.bod <= vooraf.bod, [vooraf.bod, na.bod]);
+  await page.locator('#analyse-result .adv-weg', { hasText: 'Toch meetellen' }).click();
+  na = await page.evaluate(() => ({ bod: kavels[0].maxBod, gem: kavels[0].prijzen.marktplaats.gemiddeld }));
+  check('Terugzetten geeft het oude bod en de oude prijs', na.bod === vooraf.bod && na.gem === vooraf.gem, na);
+  // Partij: verzending per verkocht stuk (10 stuks × 0,7 = 7)
+  const partij = await page.evaluate(() => { bewaarInst({ doelmarge: 0.2, verkoopkosten: 5, verzend: 4, reparatie: 0, platform: 0, model: getInst().model }); const k = JSON.parse(JSON.stringify(kavels[0])); delete k.verkoopkosten; k.aantal_handmatig = 10; return verkoopkostenVan(k); });
+  check('Partij van 10: €5 + 7 × €4 verzending', partij === 33, partij);
+  // Tarieven die bij de bron zijn gecontroleerd
+  const huizen = await page.evaluate(() => ['https://www.venduehuis.com/kavel/1', 'https://www.nedveiling.nl/kavel/1'].map(u => { const t = detecteerVeiling(u); return [t.naam, t.opgeld, t.btw, t.regeling, bronLabel(t)]; }));
+  check('Venduehuis: 30% inclusief btw, geen btw over het bod', huizen[0][1] === 0.3 && huizen[0][3] === 'geen' && huizen[0][4] === 'bevestigd', huizen[0]);
+  check('Nedveiling: 15% en 21% btw over bod en opgeld', huizen[1][1] === 0.15 && huizen[1][2] === 0.21 && huizen[1][3] === 'volledig', huizen[1]);
+  // Niet meer links tegelijk dan er per uur mogen
+  const links = await page.evaluate(() => batchLinks(Array.from({ length: 30 }, (_, i) => 'https://www.testveiling.nl/kavel/' + i).join('\n')).length);
+  check('Meerdere links: hooguit 20, gelijk aan de uurlimiet', links === 20, links);
+
   check('Geen JavaScript-fouten', jsFouten.length === 0, jsFouten);
   await b.close();
   console.log(fouten ? '\n' + fouten + ' FOUT(EN)' : '\nALLES OK'); process.exit(fouten ? 1 : 0);

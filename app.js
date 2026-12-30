@@ -518,12 +518,19 @@ function regelingOpties() {
 }
 // Totaal is lineair in het bod: totaal = bod × A + B
 // Hoogste bod waarbij de totale kosten niet boven 'totaal' uitkomen (nooit negatief)
+// Aantal stuks dat je uit een partij verwacht te verkopen (1 = geen partij)
+function verkochteStuks(k) {
+  var n = partijGeschat(k);
+  if (n) return Math.ceil(n * PARTIJ_FACTOR - 1e-9);
+  var p = k && k.controle && k.controle.partij;
+  return p && p.aantal > 1 ? Math.ceil(p.aantal * (p.verkocht_pct || 100) / 100 - 1e-9) : 1;
+}
 // Een bedrag dat de gebruiker bij dit kavel zelf invulde is het totaal aan verkoopkosten voor dit kavel.
 // Anders: overige kosten + verzending + reparatie + platformkosten (percentage van de verwachte verkoopprijs) uit de instellingen.
 function verkoopkostenVan(k) {
   if (typeof k.verkoopkosten === 'number' && isFinite(k.verkoopkosten) && k.verkoopkosten >= 0) return k.verkoopkosten;
   var i = getInst();
-  return K.verkoopKostenTotaal(verkoopprijsVan(k), { vast: i.verkoopkosten, verzend: i.verzend, reparatie: i.reparatie, platform: i.platform });
+  return K.verkoopKostenTotaal(verkoopprijsVan(k), { vast: i.verkoopkosten, verzend: i.verzend, reparatie: i.reparatie, platform: i.platform, stuks: verkochteStuks(k) });
 }
 // De code beoordeelt de betrouwbaarheid van de gevonden prijzen. Is die onvoldoende en heeft de gebruiker de prijs niet zelf gecontroleerd,
 // dan tonen we geen verwachte verkoopprijs, maximaal bod of koopadvies: liever geen getal dan een onjuist getal.
@@ -619,7 +626,7 @@ function herberekenKosten(k) {
 // Let op: veilingkosten verschillen per veilinghuis én per veiling. Bevestigd bij de bron: HNVI (hnvi.nl/faq: 19% opgeld, btw erbij)
 // en Catawiki (help-pagina kopersbescherming: 9% + € 3, inclusief btw, 21 dec 2026); de rest zijn startwaarden die de app
 // als "niet geverifieerd" meldt. Bij een analyse leest de app de kosten bij voorkeur van de kavelpagina zelf.
-var BEVESTIGDE_HUIZEN = ['HNVI', 'Catawiki'];
+var BEVESTIGDE_HUIZEN = ['HNVI', 'Catawiki', 'Venduehuis Den Haag', 'Nedveiling'];
 // Huizen die in lijsten stonden die vóór de komst van Catawiki zijn bewaard
 var OUDE_STD = ['HNVI', 'Troostwijk', 'BVA Auctions', 'Vavato', 'DTZ'];
 var VEILING_STD = [
@@ -630,7 +637,11 @@ var VEILING_STD = [
   { naam: 'DTZ', match: 'dtz', opgeld: 0.15, btw: 0.21, vast: 0, regeling: 'volledig' },
   // Catawiki: kopersbescherming 9% van het eindbod + € 3, alles inclusief btw. Het vaste bedrag kan per soort object verschillen;
   // staat er op de kavelpagina iets anders, dan gaat die pagina voor.
-  { naam: 'Catawiki', match: 'catawiki', opgeld: 0.09, btw: 0, vast: 3, regeling: 'geen' }
+  { naam: 'Catawiki', match: 'catawiki', opgeld: 0.09, btw: 0, vast: 3, regeling: 'geen' },
+  // Venduehuis Den Haag (tarievenpagina, 30 dec 2026): 30% koperscommissie inclusief btw, meestal margeregeling (geen btw over het bod)
+  { naam: 'Venduehuis Den Haag', match: 'venduehuis.com', opgeld: 0.30, btw: 0, vast: 0, regeling: 'geen' },
+  // Nedveiling (voorwaarden art. 1 en 7, 30 dec 2026): 15% opgeld, btw over bod en opgeld
+  { naam: 'Nedveiling', match: 'nedveiling', opgeld: 0.15, btw: 0.21, vast: 0, regeling: 'volledig' }
 ];
 // Mediaan van 29 gemeten veilinghuizen (geveild.com, oktober 2026): 18%. Bandbreedte 4% tot 25%.
 var VEILING_ONBEKEND_STD = { opgeld: 0.18, btw: 0.21, vast: 0, regeling: 'volledig' };
@@ -641,7 +652,6 @@ var VEILING_HERKENNING = [
   { naam: 'Surplex', match: 'surplex' },
   { naam: 'Venduehuis', match: 'venduehuis' },
   { naam: 'XL Auctions', match: 'xlauctions' },
-  { naam: 'Nedveiling', match: 'nedveiling' },
   { naam: 'Openbare Verkopen', match: 'openbareverkopen' },
   { naam: 'Dome Auctions', match: 'domeauctions' },
   { naam: 'Auctelia', match: 'auctelia' },
@@ -927,14 +937,14 @@ function bhHtml() {
   var h = '<div class="bh-row"><div class="ctl-l">Berekening</div><div class="vk-grid">' +
     '<div><label class="ctl-l" for="bh-doel">Gewenste marge</label><div class="money pct"><input class="input" id="bh-doel" type="text" inputmode="decimal" value="' + pctTxt(inst.doelmarge * 100) + '"><span>%</span></div></div>' +
     '<div><label class="ctl-l" for="bh-vkst">Overige verkoopkosten per kavel</label><div class="money"><span>&euro;</span><input class="input" id="bh-vkst" type="text" inputmode="decimal" value="' + (inst.verkoopkosten ? bedragTxt(inst.verkoopkosten) : '') + '"></div></div>' +
-    '<div><label class="ctl-l" for="bh-verzend">Verzendkosten per kavel</label><div class="money"><span>&euro;</span><input class="input" id="bh-verzend" type="text" inputmode="decimal" value="' + (inst.verzend ? bedragTxt(inst.verzend) : '') + '"></div></div>' +
-    '<div><label class="ctl-l" for="bh-rep">Reparatiekosten per kavel</label><div class="money"><span>&euro;</span><input class="input" id="bh-rep" type="text" inputmode="decimal" value="' + (inst.reparatie ? bedragTxt(inst.reparatie) : '') + '"></div></div>' +
+    '<div><label class="ctl-l" for="bh-verzend">Verzendkosten per verkoop</label><div class="money"><span>&euro;</span><input class="input" id="bh-verzend" type="text" inputmode="decimal" value="' + (inst.verzend ? bedragTxt(inst.verzend) : '') + '"></div></div>' +
+    '<div><label class="ctl-l" for="bh-rep">Reparatiekosten per stuk</label><div class="money"><span>&euro;</span><input class="input" id="bh-rep" type="text" inputmode="decimal" value="' + (inst.reparatie ? bedragTxt(inst.reparatie) : '') + '"></div></div>' +
     '<div><label class="ctl-l" for="bh-plat">Platformkosten (% van de verkoopprijs)</label><div class="money pct"><input class="input" id="bh-plat" type="text" inputmode="decimal" value="' + (inst.platform ? pctTxt(inst.platform * 100) : '') + '"><span>%</span></div></div></div>' +
     (serverModus() ? '' : '<label class="ctl-l" for="bh-model" style="margin-top:10px">AI-model</label><select class="input select" id="bh-model">' +
     MODELLEN.map(function(m) { return '<option value="' + m.id + '">' + m.label + '</option>'; }).join('') + '</select>') +
     (!serverModus() && apiTotaal() ? '<div class="help">Gebruikt sinds ' + new Date(apiTotaal().sinds).toLocaleDateString('nl-NL') + ': ' + apiTotaal().n + ' analyses, samen ongeveer ' + usdTxt(apiTotaal().usd) + ' (berekend uit wat de API terugmeldt).</div>' : '') +
-    '<div class="help">De gewenste marge is het deel van de verkoopprijs dat overblijft na alle kosten. Een kavel is een Aanrader vanaf deze marge, en het maximale bod is daarop berekend. Verkoopkosten zijn je eigen kosten bij doorverkoop (verzending, platformkosten).</div></div>';
-  h += '<p class="help" style="margin:4px 0 12px">Veilingkosten verschillen per veiling. De app leest ze bij een analyse van de kavelpagina; onderstaande waarden zijn de reserve als de pagina ze niet vermeldt. Alleen HNVI (19% + 21% btw) is door jou bevestigd. Herkenning: delen van het webadres (gescheiden met komma\'s) waaraan de app het veilinghuis herkent.</p>';
+    '<div class="help">De gewenste marge is het deel van de verkoopprijs dat overblijft na alle kosten. Een kavel is een Aanrader vanaf deze marge, en het maximale bod is daarop berekend. Verkoopkosten zijn je eigen kosten bij doorverkoop (verzending, platformkosten). Bij een partij rekenen verzending en reparatie per stuk dat je verwacht te verkopen. Verkoop je de partij in één keer, vul dan bij dat kavel zelf de verkoopkosten in.</div></div>';
+  h += '<p class="help" style="margin:4px 0 12px">Veilingkosten verschillen per veiling. De app leest ze bij een analyse van de kavelpagina; onderstaande waarden zijn de reserve als de pagina ze niet vermeldt. Bij elk huis staat of het tarief bij de bron is bevestigd. Herkenning: delen van het webadres (gescheiden met komma\'s) waaraan de app het veilinghuis herkent.</p>';
   bhDraft.huizen.forEach(function(v, i) {
     h += '<div class="bh-row"><div class="bh-top"><input class="input" id="bh-n-' + i + '" type="text" value="' + esc(v.naam) + '" aria-label="Naam veilinghuis">' +
       '<button class="btn btn-ghost btn-icon btn-sm" type="button" onclick="bhVerwijder(' + i + ')" aria-label="Verwijder ' + esc(v.naam) + '">' + ic('trash') + '</button></div>' +
@@ -1616,6 +1626,31 @@ function herstelAiSchatting(idx) {
   toast('Teruggezet naar de AI-schatting');
 }
 
+// Een foute advertentie wegstrepen (of terugzetten) en alles opnieuw doorrekenen, gratis en zonder AI
+function wisselAdvertentie(idx, nr) {
+  var k = kavels[idx], pr = k && k.prijzen;
+  if (!pr || !pr.tweedehands || !pr.tweedehands[nr] || !pr.marktplaats) return;
+  if (!pr.voor_wegstrepen) pr.voor_wegstrepen = kopie({ marktplaats: pr.marktplaats, partij: pr.partij || null, betrouwbaarheid: pr.betrouwbaarheid || null });
+  var basis = pr.voor_wegstrepen;
+  pr.tweedehands[nr].uitgesloten = !pr.tweedehands[nr].uitgesloten;
+  var r = K.herwaardeerZonder(pr.tweedehands);
+  pr.marktplaats = kopie(basis.marktplaats);
+  ['laag', 'gemiddeld', 'hoog'].forEach(function(v) { if (pr.marktplaats[v] > 0) pr.marktplaats[v] = Math.floor(pr.marktplaats[v] * r.factor + 1e-9); });
+  if (basis.partij) { pr.partij = kopie(basis.partij); if (pr.partij.prijs_per_stuk > 0) pr.partij.prijs_per_stuk = Math.floor(pr.partij.prijs_per_stuk * r.factor * 100 + 1e-7) / 100; }
+  if (basis.betrouwbaarheid) pr.betrouwbaarheid = kopie(basis.betrouwbaarheid);
+  if (r.onvoldoende) {
+    pr.betrouwbaarheid = Object.assign({}, pr.betrouwbaarheid, { niveau: 'onvoldoende', reden: r.reden });
+    pr.marktplaats.vertrouwen = 'onvoldoende';
+  } else if (pr.betrouwbaarheid && pr.betrouwbaarheid.niveau === 'hoog' && r.over < 5) {
+    pr.betrouwbaarheid.niveau = pr.marktplaats.vertrouwen = 'middel';
+  }
+  k.mp_gemiddeld = pr.marktplaats.gemiddeld; k.mp_laag = pr.marktplaats.laag; k.mp_hoog = pr.marktplaats.hoog;
+  herberekenKosten(k);
+  slaKavelsOp(); renderOverzicht();
+  toonAnalyseResultaat(k, true);
+  toast(pr.tweedehands[nr].uitgesloten ? 'Advertentie telt niet meer mee. Opnieuw berekend.' : 'Advertentie telt weer mee. Opnieuw berekend.');
+}
+
 function bronLink(url, tekst, bevestigd) {
   var u = veiligeUrl(url);
   if (!u) return esc(tekst);
@@ -1713,7 +1748,7 @@ function toonAnalyseResultaat(d, behoudScroll) {
     h += kostenBalk(k, gem);
     h += '<table class="ctable"><tbody>' + kostenRijen(k);
     h += '<tr class="sub"><td>Verwachte verkoopprijs</td><td>' + fmtC(gem) + '</td></tr>';
-    h += '<tr class="sub"><td>&minus; Verkoopkosten<small>' + (vkst ? 'Verzending, platform- of andere kosten bij doorverkoop' : 'Verzending, platform- en andere kosten bij doorverkoop zijn niet meegeteld') + '</small></td><td>' + fmtC(vkst) + '</td></tr>';
+    h += '<tr class="sub"><td>&minus; Verkoopkosten<small>' + (vkst ? 'Verzending, platform- of andere kosten bij doorverkoop' + (typeof d.verkoopkosten !== 'number' && verkochteStuks(d) > 1 && (getInst().verzend || getInst().reparatie) ? '; verzending en reparatie voor ' + verkochteStuks(d) + ' stuks' : '') : 'Verzending, platform- en andere kosten bij doorverkoop zijn niet meegeteld') + '</small></td><td>' + fmtC(vkst) + '</td></tr>';
     h += '<tr class="res"><td>Verwachte winst</td><td class="' + margeCls + '">' + fmtSC(k.marge) + '</td></tr>';
     h += '</tbody></table>';
     h += '<p class="help btw-melding">Btw-plichtige ondernemer? De btw die je over je verkoop afdraagt is niet meegerekend: je winst valt lager uit, en bij margekavels is ook het maximale bod te hoog. Met de kleineondernemersregeling (KOR) geldt dit niet.</p>';
@@ -1769,6 +1804,10 @@ function toonAnalyseResultaat(d, behoudScroll) {
       pr.tweedehands.forEach(function(x) {
         var telt = x.past === false ? '<br><span class="neg-tekst">Telt niet mee: ' + esc(x.afkeur_detail || x.afkeur || '') + '</span>' : '';
         var zoekp = x.link_soort === 'zoekpagina';
+        if (x.uitgesloten) telt = '<br><span class="neg-tekst">Door jou weggestreept</span>';
+        // Alleen bij bewaarde kavels en zolang je niet zelf een prijs hebt ingevuld; wat al niet meetelt hoeft niet weg
+        if (idx >= 0 && !d.controle && x.past !== false && x.prijs > 0 && (x.uitgesloten || !onvBew || pr.voor_wegstrepen))
+          telt += '<br><button type="button" class="linkje adv-weg" onclick="wisselAdvertentie(kIdx(\'' + d.id + '\'), ' + pr.tweedehands.indexOf(x) + ')">' + (x.uitgesloten ? 'Toch meetellen' : 'Klopt niet, niet meetellen') + '</button>';
         h += '<tr><td>' + bronLink(x.url, zoekp ? 'Bekijk resultaten op ' + (x.platform || 'de site') : (x.titel || x.platform || 'Advertentie'), pr.live ? x.bevestigd : undefined) +
           '<small>' + esc([zoekp ? 'Zoekpagina' + (x.titel ? ': ' + x.titel : '') : null, x.platform, x.soort === 'verkocht' ? (x.verkocht_onbevestigd ? 'verkocht (niet bevestigd)' : 'verkocht') : 'vraagprijs', x.staat].filter(Boolean).join(' · ')) + telt + '</small></td><td>' + advPrijs(x) + '</td></tr>';
       });

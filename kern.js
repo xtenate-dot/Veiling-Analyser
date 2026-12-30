@@ -45,7 +45,9 @@
     v = v || {};
     function pos(x) { return typeof x === 'number' && isFinite(x) && x > 0 ? x : 0; }
     var p = Math.min(pos(v.platform), 0.5);
-    return pos(v.vast) + pos(v.verzend) + pos(v.reparatie) + p * pos(gem);
+    // Bij een partij verstuur en repareer je per verkocht stuk; overige kosten gelden één keer per kavel
+    var n = v.stuks > 1 ? Math.round(v.stuks) : 1;
+    return pos(v.vast) + n * (pos(v.verzend) + pos(v.reparatie)) + p * pos(gem);
   }
   // Hoogste bod waarbij de totale kosten niet boven 'totaal' uitkomen (nooit negatief)
   function bodVoorTotaal(totaal, t) {
@@ -961,9 +963,9 @@
     return null;
   }
   var VEILING_RE = /\b(veilingkavel|kavel|veiling)\b/i;
-  var VEILING_HOSTS = ['hnvi', 'troostwijk', 'bva-auctions', 'bvaauctions', 'vavato', 'dtz', 'catawiki', 'onlineveilingmeester', 'veilingzaken', 'kavelkoning', 'bidspirit', 'proxibid'];
+  var VEILING_HOSTS = ['hnvi', 'venduehuis', 'nedveiling', 'troostwijk', 'bva-auctions', 'bvaauctions', 'vavato', 'dtz', 'catawiki', 'onlineveilingmeester', 'veilingzaken', 'kavelkoning', 'bidspirit', 'proxibid'];
   // Herkenbare veilinghuizen in titel, staat of bron ("via Catawiki", "BVA Auctions"). Een hamerprijs op een veiling is geen marktprijs.
-  var VEILING_NAAM_RE = /\b(catawiki|troostwijk|bva[ -]?auctions?|bva|vavato|hnvi|onlineveilingmeester|veilingzaken|kavelkoning|bidspirit|proxibid|dtz)\b/;
+  var VEILING_NAAM_RE = /\b(catawiki|venduehuis|nedveiling|troostwijk|bva[ -]?auctions?|bva|vavato|hnvi|onlineveilingmeester|veilingzaken|kavelkoning|bidspirit|proxibid|dtz)\b/;
   // Nieuw en tweedehands houden we strikt gescheiden: webwinkels voor nieuwe producten tellen niet als tweedehands vergelijking,
   // en een nieuw product vergelijken we niet met gebruikte exemplaren (of andersom).
   var NIEUWE_WINKELS = ['coolblue', 'bol.com', 'mediamarkt', 'amazon.', 'wehkamp', 'alternate.', 'azerty.', 'megekko', 'fonq', 'gamma.nl', 'praxis.nl', 'hornbach', 'bcc.nl', 'expert.nl', 'lego.com', 'apple.com', 'nintendo.', 'dyson.', 'philips.nl', 'samsung.com'];
@@ -1186,6 +1188,22 @@
     return 'Dit kavel is ' + pagina.staat + ', maar de app weet niet hoeveel lager de prijs dan bij een werkend exemplaar ligt. Controleer de verkoopwaarde zelf.';
   }
 
+  // De gebruiker streept foute advertenties weg. Voorzichtig: de verwachte prijs schuift mee met de mediaan van wat overblijft,
+  // maar gaat er nooit door omhoog (wie hoger wil, vult zelf een prijs in). Te weinig of te uiteenlopend bewijs = geen advies.
+  // ads: de advertenties met past/prijs/bevestigd/uitgesloten. Geeft { factor, onvoldoende, reden, over }.
+  function herwaardeerZonder(ads) {
+    var passend = (ads || []).filter(function (a) { return a && a.prijs > 0 && a.past !== false; });
+    var over = passend.filter(function (a) { return !a.uitgesloten; });
+    if (over.length === passend.length) return { factor: 1, onvoldoende: false, reden: null, over: over.length };
+    var prijzen = over.map(function (a) { return a.prijs; }), reden = null;
+    var links = over.filter(function (a) { return a.bevestigd; }).length;
+    if (over.length < MIN_PASSEND) reden = 'Na het wegstrepen ' + (over.length === 1 ? 'blijft er nog maar 1 passende advertentie over' : 'blijven er nog maar ' + over.length + ' passende advertenties over') + '; er zijn er minstens ' + MIN_PASSEND + ' nodig.';
+    else if (links < MIN_PASSEND) reden = 'Na het wegstrepen zijn er te weinig advertenties met een controleerbare link over (minstens ' + MIN_PASSEND + ' nodig).';
+    else if (Math.max.apply(null, prijzen) / Math.min.apply(null, prijzen) > 3) reden = 'De overgebleven advertenties lopen te ver uiteen in prijs voor een advies.';
+    var voor = mediaanVan(passend.map(function (a) { return a.prijs; })), na = mediaanVan(prijzen);
+    return { factor: voor > 0 && na > 0 ? Math.min(1, na / voor) : 1, onvoldoende: !!reden, reden: reden, over: over.length };
+  }
+
   // Niet getest is geen defect (de prijs rekent er niet anders om), maar de koper moet het wel weten voor hij biedt
   var ONGETEST_RE = /\bongeteste?\b|\bniet (?:\w+ ){0,2}getest\b|\bniet (?:kunnen|worden) testen\b|\bwerking (?:is )?onbekend\b/i;
   function ongetestWaarschuwing(pagina, extra) {
@@ -1362,6 +1380,6 @@
     normKenteken: normKenteken, kentekenMetStreepjes: kentekenMetStreepjes, vindKenteken: vindKenteken, normRdw: normRdw, rdwOpzoeken: rdwOpzoeken,
     gewogenMediaan: gewogenMediaan, leeftijdGewicht: leeftijdGewicht, linkSoort: linkSoort, apiFout: apiFout, isToolFout: isToolFout, vraagClaude: vraagClaude,
     kostenVanPagina: kostenVanPagina, leesKavelpagina: leesKavelpagina, zoekPrijzen: zoekPrijzen, schatPrijzen: schatPrijzen, normPrijzen: normPrijzen, valutaVan: valutaVan,
-    bepaalProduct: bepaalProduct, berekenBetrouwbaarheid: berekenBetrouwbaarheid, defectWoord: defectWoord, herstelLinks: herstelLinks, isTypecode: isTypecode, isSpecMaat: isSpecMaat, partijWoord: partijWoord, chipsVan: chipsVan, toetsEisen: toetsEisen, matchEisen: matchEisen, bepaalHerkenning: bepaalHerkenning, analyseer: analyseer, defectWaarschuwing: defectWaarschuwing, ongetestWaarschuwing: ongetestWaarschuwing
+    bepaalProduct: bepaalProduct, berekenBetrouwbaarheid: berekenBetrouwbaarheid, defectWoord: defectWoord, herstelLinks: herstelLinks, isTypecode: isTypecode, isSpecMaat: isSpecMaat, partijWoord: partijWoord, chipsVan: chipsVan, toetsEisen: toetsEisen, matchEisen: matchEisen, bepaalHerkenning: bepaalHerkenning, analyseer: analyseer, defectWaarschuwing: defectWaarschuwing, ongetestWaarschuwing: ongetestWaarschuwing, herwaardeerZonder: herwaardeerZonder
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

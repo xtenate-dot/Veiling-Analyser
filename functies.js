@@ -124,7 +124,7 @@ async function deelKavel(idx) {
 var batchBezig = false;
 function openBatch() {
   if (batchBezig) { toast('Er loopt al een reeks analyses.'); return; }
-  var h = '<p class="help" style="margin:0 0 10px">Plak één link per regel. Ze worden na elkaar geanalyseerd met het huidige bod van de kavelpagina. Elke link telt als één analyse.</p>' +
+  var h = '<p class="help" style="margin:0 0 10px">Plak één link per regel. Ze worden na elkaar geanalyseerd met het huidige bod van de kavelpagina. Elke link telt als één analyse. Hooguit ' + batchMax() + ' links per keer.</p>' +
     '<textarea class="textarea" id="batch-links" rows="7" placeholder="https://…&#10;https://…"></textarea><div id="batch-lijst"></div><div class="msg err" id="batch-err" role="alert"></div>';
   openModal('Meerdere kavels analyseren', h, [
     { label: 'Sluiten', cls: 'btn-secondary' },
@@ -148,13 +148,20 @@ function openBatch() {
 function batchLinks(tekst) {
   var gezien = {};
   return (String(tekst).match(/https?:\/\/[^\s<>"']+/gi) || []).map(function(u) { return u.replace(/[),.;]+$/, ''); })
-    .filter(function(u) { if (gezien[u]) return false; gezien[u] = 1; return true; }).slice(0, 25);
+    .filter(function(u) { if (gezien[u]) return false; gezien[u] = 1; return true; }).slice(0, batchMax());
+}
+// Niet meer links tegelijk dan er per uur geanalyseerd mogen worden
+function batchMax() {
+  var u = serverModus() && account && account.per_uur;
+  return u > 0 ? Math.min(25, u) : 25;
 }
 async function startBatch() {
   var links = batchLinks(document.getElementById('batch-links').value);
   if (!links.length) { toonMsg('batch-err', 'Plak minstens één link die begint met https://.'); return; }
   if (serverModus() && !account) { vraagInloggen('inloggen'); return; }
   if (!serverModus() && !getApiKey()) { toonMsg('batch-err', 'Voer eerst je API-sleutel in.'); return; }
+  var geplakt = (String(document.getElementById('batch-links').value).match(/https?:\/\/[^\s<>"']+/gi) || []).length;
+  if (geplakt > links.length && links.length === batchMax()) toast('Alleen de eerste ' + links.length + ' links worden geanalyseerd. Plak de rest daarna opnieuw.');
   batchBezig = true;
   var knop = document.querySelector('#modal-actions .btn-primary'); if (knop) knop.disabled = true;
   document.getElementById('batch-links').style.display = 'none';

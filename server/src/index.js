@@ -231,7 +231,7 @@ async function accountInfo(env, g) {
   const kanBetalen = !!env.STRIPE_SECRET_KEY;
   return {
     id: g.id, email: g.email, plan: plan, plan_naam: p[plan].naam,
-    gebruikt: gebruikt, limiet: p[plan].limiet, tegoed: saldo, beschikbaar: beschikbaarVan(p[plan].limiet, gebruikt, saldo),
+    gebruikt: gebruikt, limiet: p[plan].limiet, per_uur: p[plan].perUur, tegoed: saldo, beschikbaar: beschikbaarVan(p[plan].limiet, gebruikt, saldo),
     abonnement_status: g.abonnement_status || null, periode_einde: g.periode_einde || null, abonnement_stopt: !!g.abonnement_stopt,
     kan_betalen: kanBetalen,
     email_geverifieerd: !!g.email_geverifieerd || !emailControle(env),
