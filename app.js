@@ -205,6 +205,7 @@ function switchTab(name) {
     if (name === 'home') renderHome();
     if (name === 'overzicht') renderOverzicht();
     if (name === 'gewonnen') renderGewonnen();
+    if (typeof markeerModus === 'function') markeerModus();
     window.scrollTo(0, 0);
   };
   // Vloeiende overgang tussen schermen waar de browser dat ondersteunt
@@ -1538,7 +1539,8 @@ function openZoek(site) {
     mp: 'https://www.marktplaats.nl/q/' + t.split(/\s+/).map(encodeURIComponent).join('+') + '/',
     ebay: 'https://www.ebay.nl/sch/i.html?_nkw=' + q,
     bol: 'https://www.bol.com/nl/nl/s/?searchtext=' + q,
-    google: 'https://www.google.com/search?tbm=shop&q=' + q
+    google: 'https://www.google.com/search?tbm=shop&q=' + q,
+    auto: K.marktplaatsLinks(t).autoscout
   };
   window.open(urls[site], '_blank', 'noopener');
 }
@@ -1559,8 +1561,10 @@ function controleKaart(d, idx) {
   h += '<div class="ctl-links">' +
     '<button class="btn btn-secondary btn-sm" data-klik="openZoek" data-a="mp">' + ic('external') + 'Marktplaats</button>' +
     '<button class="btn btn-secondary btn-sm" data-klik="openZoek" data-a="ebay">' + ic('external') + 'eBay</button>' +
-    '<button class="btn btn-secondary btn-sm" data-klik="openZoek" data-a="bol">' + ic('external') + 'bol.com</button>' +
-    '<button class="btn btn-secondary btn-sm" data-klik="openZoek" data-a="google">' + ic('external') + 'Google Shopping</button></div>';
+    (d.prijzen && d.prijzen.voertuig
+      ? '<button class="btn btn-secondary btn-sm" data-klik="openZoek" data-a="auto">' + ic('external') + 'AutoScout24 (via Google)</button></div>'
+      : '<button class="btn btn-secondary btn-sm" data-klik="openZoek" data-a="bol">' + ic('external') + 'bol.com</button>' +
+        '<button class="btn btn-secondary btn-sm" data-klik="openZoek" data-a="google">' + ic('external') + 'Google Shopping</button></div>');
   h += '<div class="note">' + ic('info') + '<span>Kijk naar 5 tot 10 advertenties met dezelfde specificaties en staat. Let op verschillen binnen één productnaam (bijvoorbeeld M3, M3 Pro en M3 Max) en laat &ldquo;gezocht&rdquo;-advertenties, accessoires en uitschieters buiten beschouwing.</span></div>';
   var pa = partijAantal(d);
   var isPartij = c ? !!c.partij : pa !== null;
@@ -1849,7 +1853,7 @@ function toonAnalyseResultaat(d, behoudScroll) {
       if (bg.oude_advertenties && bg.mediaan_gewogen && pr.mediaan_advertenties && Math.abs(bg.mediaan_gewogen - pr.mediaan_advertenties) >= 1) h += '<div class="help">' + bg.oude_advertenties + (bg.oude_advertenties === 1 ? ' advertentie staat' : ' advertenties staan') + ' al meer dan 60 dagen online en tel' + (bg.oude_advertenties === 1 ? 't' : 'len') + ' minder zwaar mee (waarschijnlijk te duur). Gewogen mediaan: ' + fmt(bg.mediaan_gewogen) + '.</div>';
     }
     var zl = K.marktplaatsLinks(d.zoekterm || pr.productnaam || d.titel);
-    if (zl) h += '<div class="zelf-kijken"><span>Zelf kijken:</span><a class="btn btn-secondary btn-sm" href="' + esc(zl.marktplaats) + '" target="_blank" rel="noopener">' + ic('external') + 'Marktplaats</a><a class="btn btn-secondary btn-sm" href="' + esc(zl.tweedehands) + '" target="_blank" rel="noopener">' + ic('external') + '2dehands</a></div>';
+    if (zl) h += '<div class="zelf-kijken"><span>Zelf kijken:</span><a class="btn btn-secondary btn-sm" href="' + esc(zl.marktplaats) + '" target="_blank" rel="noopener">' + ic('external') + 'Marktplaats</a><a class="btn btn-secondary btn-sm" href="' + esc(zl.tweedehands) + '" target="_blank" rel="noopener">' + ic('external') + '2dehands</a>' + (pr.voertuig ? '<a class="btn btn-secondary btn-sm" href="' + esc(zl.autoscout) + '" target="_blank" rel="noopener">' + ic('external') + 'AutoScout24 (via Google)</a>' : '') + '</div>';
     h += '</div>';
     h += '<div class="pgrid">';
     if (mp) h += platformKaart(pr.voertuig ? 'Verkoop aan particulier' : 'Tweedehands NL/BE', mp, 'Zoekwoorden', mp.zoekwoorden, d.controle);

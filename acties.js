@@ -12,6 +12,7 @@
     tab: function(el) { switchTab(A(el)); },
     filterTab: function(el) { actieveFilter = A(el); naarOverzicht(); },
     nieuwKavel: function() { nieuwKavel(); },
+    openWaardecheck: function() { openWaardecheck(); },
     openDetail: function(el) { openDetail(Number(A(el))); },
     beheerVeilingen: function() { beheerVeilingen(); },
     toonAccount: function() { toonAccount(); },

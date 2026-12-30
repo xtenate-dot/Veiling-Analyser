@@ -90,6 +90,16 @@ const info = async () => (await fetch('http://localhost:8787/__test/foto-info'))
   check('Nog een keer tikken maakt geen tweede kavel', await page.evaluate(() => kavels.length === 1));
   await page.click('#modal-actions >> text=Annuleren');
 
+  // Op de computer staat de waardecheck ook in het menu en op Home
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.click('.nav-item[data-tab="home"]');
+  check('Home heeft een snelkoppeling naar de waardecheck', await page.locator('#home [data-klik="openWaardecheck"]').isVisible());
+  await page.click('#nav-waarde');
+  check('Menu: Waardecheck opent en licht op', await page.locator('#waarde-deel').isVisible() && await page.locator('#nav-waarde.active').count() === 1 && await page.locator('.nav-item[data-tab="analyse"].active').count() === 0);
+  await page.click('.nav-item[data-tab="analyse"]');
+  check('Menu: Kavel analyseren gaat terug naar het kavelformulier', await page.locator('#kavel-deel').isVisible() && await page.locator('#nav-waarde.active').count() === 0);
+  await page.setViewportSize({ width: 390, height: 844 });
+
   await page.evaluate(() => uitloggen());
   await page.waitForFunction(() => !window.account);
   check('Na uitloggen is de waardecheck gewist', await page.evaluate(() => wCheck === null && !sessionStorage.getItem('va_waarde')));
