@@ -13,6 +13,7 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
   await page.goto('http://localhost:8080/app.html');
   await page.waitForFunction(() => window.serverInfo);
   await page.click('#welkom-knoppen >> text=Account maken');
+  await page.waitForTimeout(150); // venster zet eerst de cursor in het eerste veld
   await page.fill('#li-email', 'vk' + Date.now() + '@voorbeeld.nl'); await page.fill('#li-ww', 'geheim123');
   await page.click('#modal-actions .btn-primary');
   await page.waitForFunction(() => window.account && window.account.email);
