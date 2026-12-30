@@ -2,7 +2,7 @@
 <html lang="nl">
 <head>
 <meta charset="UTF-8">
-<script>/* De oude GitHub Pages-versie is vervangen door veilinganalyser.nl */if(/\.github\.io$/i.test(location.hostname)){document.documentElement.style.display='none';location.replace('https://veilinganalyser.nl/app');}</script>
+<script src="oud-adres.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,12 +15,12 @@
 <link rel="apple-touch-icon" href="icons/icon512.png">
 <title>Veiling Analyser</title>
 <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
-<script>try{var t=localStorage.getItem('va_theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>
+<script src="thema.js"></script>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <script src="config.js"></script>
-<script>try{if(window.VA_CONFIG&&window.VA_CONFIG.api)document.body.classList.add('modus-server');}catch(e){}</script>
+<script src="modus.js"></script>
 <div class="app">
 
   <aside class="sidebar" aria-label="Hoofdnavigatie">
@@ -29,18 +29,19 @@
       <span class="brand-name">Veiling Analyser</span>
     </div>
     <nav class="nav">
-      <button class="nav-item active" data-tab="home" onclick="switchTab('home')"><i class="ico" data-i="home"></i><span>Home</span></button>
-      <button class="nav-item" data-tab="analyse" onclick="nieuwKavel()"><i class="ico" data-i="plus"></i><span>Kavel analyseren</span></button>
-      <button class="nav-item" data-tab="overzicht" onclick="switchTab('overzicht')"><i class="ico" data-i="grid"></i><span>Mijn kavels</span><span class="nav-count js-badge">0</span></button>
-      <button class="nav-item" data-tab="gewonnen" onclick="switchTab('gewonnen')"><i class="ico" data-i="trophy"></i><span>Gewonnen</span><span class="nav-count js-badge-gewonnen">0</span></button>
-      <button class="nav-item" data-tab="handleiding" onclick="switchTab('handleiding')"><i class="ico" data-i="book"></i><span>Handleiding</span></button>
+      <button class="nav-item active" data-tab="home" data-klik="tab" data-a="home"><i class="ico" data-i="home"></i><span>Home</span></button>
+      <button class="nav-item" data-tab="analyse" data-klik="nieuwKavel"><i class="ico" data-i="plus"></i><span>Kavel analyseren</span></button>
+      <button class="nav-item" id="nav-waarde" data-tab="waarde" data-klik="openWaardecheck"><i class="ico" data-i="tag"></i><span>Waardecheck</span></button>
+      <button class="nav-item" data-tab="overzicht" data-klik="tab" data-a="overzicht"><i class="ico" data-i="grid"></i><span>Mijn kavels</span><span class="nav-count js-badge">0</span></button>
+      <button class="nav-item" data-tab="gewonnen" data-klik="tab" data-a="gewonnen"><i class="ico" data-i="trophy"></i><span>Gewonnen</span><span class="nav-count js-badge-gewonnen">0</span></button>
+      <button class="nav-item" data-tab="handleiding" data-klik="tab" data-a="handleiding"><i class="ico" data-i="book"></i><span>Handleiding</span></button>
     </nav>
     <div class="side-foot">
-      <button class="foot-item" onclick="beheerVeilingen()"><i class="ico" data-i="percent"></i><span class="lbl">Veilinghuizen<span class="sub">Kosten, marge en model</span></span></button>
-      <button class="foot-item alleen-server" onclick="toonAccount()"><i class="ico" data-i="user"></i><span class="lbl">Account<span class="sub js-acc-sub">Niet ingelogd</span></span></button>
-      <button class="foot-item alleen-eigen" onclick="setSheetsUrl()"><i class="ico" data-i="cloud"></i><span class="lbl">Synchronisatie<span class="sub js-sync-sub">Niet gekoppeld</span></span></button>
-      <button class="foot-item alleen-eigen" onclick="resetApiKey()"><i class="ico" data-i="key"></i><span class="lbl">API-sleutel<span class="sub js-key-sub">Ontbreekt</span></span></button>
-      <button class="foot-item" onclick="toggleTheme()"><i class="ico" data-i="moon"></i><span class="lbl js-theme-lbl">Donkere weergave</span></button>
+      <button class="foot-item" data-klik="beheerVeilingen"><i class="ico" data-i="percent"></i><span class="lbl">Veilinghuizen<span class="sub">Kosten, marge en model</span></span></button>
+      <button class="foot-item alleen-server" data-klik="toonAccount"><i class="ico" data-i="user"></i><span class="lbl">Account<span class="sub js-acc-sub">Niet ingelogd</span></span></button>
+      <button class="foot-item alleen-eigen" data-klik="synchronisatie"><i class="ico" data-i="cloud"></i><span class="lbl">Synchronisatie<span class="sub js-sync-sub">Niet gekoppeld</span></span></button>
+      <button class="foot-item alleen-eigen" data-klik="apiSleutelWissen"><i class="ico" data-i="key"></i><span class="lbl">API-sleutel<span class="sub js-key-sub">Ontbreekt</span></span></button>
+      <button class="foot-item" data-klik="thema"><i class="ico" data-i="moon"></i><span class="lbl js-theme-lbl">Donkere weergave</span></button>
       <div class="ver">Versie 28 okt 2026</div>
     </div>
   </aside>
@@ -48,11 +49,11 @@
   <div class="content">
     <header class="topbar">
       <div class="brand"><span class="brand-mark"><i class="ico" data-i="brand"></i></span><span class="brand-name">Veiling Analyser</span></div>
-      <button class="btn btn-ghost btn-icon" onclick="beheerVeilingen()" aria-label="Veilinghuizen en percentages"><i class="ico" data-i="percent"></i></button>
-      <button class="btn btn-ghost btn-icon alleen-server" onclick="toonAccount()" aria-label="Account"><i class="ico" data-i="user"></i></button>
-      <button class="btn btn-ghost btn-icon alleen-eigen" onclick="setSheetsUrl()" aria-label="Synchronisatie"><i class="ico" data-i="cloud"></i></button>
-      <button class="btn btn-ghost btn-icon alleen-eigen" onclick="resetApiKey()" aria-label="API-sleutel"><i class="ico" data-i="key"></i></button>
-      <button class="btn btn-ghost btn-icon" onclick="toggleTheme()" aria-label="Weergave wisselen"><i class="ico" data-i="moon"></i></button>
+      <button class="btn btn-ghost btn-icon" data-klik="beheerVeilingen" aria-label="Veilinghuizen en percentages"><i class="ico" data-i="percent"></i></button>
+      <button class="btn btn-ghost btn-icon alleen-server" data-klik="toonAccount" aria-label="Account"><i class="ico" data-i="user"></i></button>
+      <button class="btn btn-ghost btn-icon alleen-eigen" data-klik="synchronisatie" aria-label="Synchronisatie"><i class="ico" data-i="cloud"></i></button>
+      <button class="btn btn-ghost btn-icon alleen-eigen" data-klik="apiSleutelWissen" aria-label="API-sleutel"><i class="ico" data-i="key"></i></button>
+      <button class="btn btn-ghost btn-icon" data-klik="thema" aria-label="Weergave wisselen"><i class="ico" data-i="moon"></i></button>
     </header>
 
     <main class="main">
@@ -62,13 +63,13 @@
           Haal een sleutel op via <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>. De sleutel blijft op dit apparaat en wordt alleen naar Anthropic gestuurd.</div>
         <div class="b-form">
           <input class="input" type="password" id="apikey-input" placeholder="sk-ant-..." autocomplete="off" aria-label="API-sleutel" />
-          <button class="btn btn-primary" onclick="slaApiKeyOp()">Opslaan</button>
+          <button class="btn btn-primary" data-klik="apiSleutelOpslaan">Opslaan</button>
         </div>
       </div>
 
       <div id="bevestig-bar" class="banner" role="region" aria-label="E-mailadres bevestigen" style="display:none">
         <div class="b-text"><strong>Bevestig je e-mailadres</strong> Vul de code in die we je hebben gemaild. Daarna kun je analyseren.</div>
-        <div class="b-form"><button class="btn btn-primary" onclick="vraagCode()">Code invullen</button></div>
+        <div class="b-form"><button class="btn btn-primary" data-klik="vraagCode">Code invullen</button></div>
       </div>
 
       <!-- ── Home ── -->
@@ -84,9 +85,9 @@
             <p>Alle kavels die je hebt geanalyseerd en waar je nog op kunt bieden.</p>
           </div>
           <div class="ph-actions">
-            <button class="btn btn-secondary" id="selecteer-btn" onclick="toggleSelectie()" aria-pressed="false"><i class="ico" data-i="select"></i><span id="selecteer-lbl">Selecteren</span></button>
-            <button class="btn btn-secondary" id="export-btn" onclick="exporteerCsv(false)"><i class="ico" data-i="download"></i>Exporteren</button>
-            <button class="btn btn-primary" onclick="nieuwKavel()"><i class="ico" data-i="plus"></i>Kavel toevoegen</button>
+            <button class="btn btn-secondary" id="selecteer-btn" data-klik="toggleSelectie" aria-pressed="false"><i class="ico" data-i="select"></i><span id="selecteer-lbl">Selecteren</span></button>
+            <button class="btn btn-secondary" id="export-btn" data-klik="exporteerCsv"><i class="ico" data-i="download"></i>Exporteren</button>
+            <button class="btn btn-primary" data-klik="nieuwKavel"><i class="ico" data-i="plus"></i>Kavel toevoegen</button>
           </div>
         </div>
 
@@ -95,7 +96,7 @@
             <div class="empty-ico"><i class="ico" data-i="tag"></i></div>
             <h2>Nog geen kavels</h2>
             <p>Analyseer je eerste kavel; hij komt daarna hier te staan.</p>
-            <div class="btns"><button class="btn btn-primary btn-lg" onclick="nieuwKavel()"><i class="ico" data-i="plus"></i>Kavel analyseren</button></div>
+            <div class="btns"><button class="btn btn-primary btn-lg" data-klik="nieuwKavel"><i class="ico" data-i="plus"></i>Kavel analyseren</button></div>
           </div>
         </div>
 
@@ -104,15 +105,15 @@
 
           <div class="sel-balk" id="sel-balk">
             <span class="cnt" id="sel-aantal">0 geselecteerd</span>
-            <button class="btn btn-secondary btn-sm" onclick="allesAanvinken()"><i class="ico" data-i="check"></i>Alles</button>
-            <button class="btn btn-secondary btn-sm" onclick="allesUitvinken()">Geen</button>
-            <button class="btn btn-danger btn-sm" onclick="verwijderSelectie()"><i class="ico" data-i="trash"></i>Verwijderen</button>
-            <button class="btn btn-ghost btn-sm" onclick="toggleSelectie()">Annuleren</button>
+            <button class="btn btn-secondary btn-sm" data-klik="allesAanvinken"><i class="ico" data-i="check"></i>Alles</button>
+            <button class="btn btn-secondary btn-sm" data-klik="allesUitvinken">Geen</button>
+            <button class="btn btn-danger btn-sm" data-klik="verwijderSelectie"><i class="ico" data-i="trash"></i>Verwijderen</button>
+            <button class="btn btn-ghost btn-sm" data-klik="toggleSelectie">Annuleren</button>
           </div>
 
           <div class="toolbar">
-            <div class="search"><i class="ico" data-i="search"></i><input class="input" type="search" id="zoek" placeholder="Zoek op productnaam" aria-label="Zoek op productnaam" oninput="setZoek(this.value)" /></div>
-            <select class="select" id="sorteer" aria-label="Sorteren" onchange="setSorteer(this.value)">
+            <div class="search"><i class="ico" data-i="search"></i><input class="input" type="search" id="zoek" placeholder="Zoek op productnaam" aria-label="Zoek op productnaam" data-invoer="setZoek" /></div>
+            <select class="select" id="sorteer" aria-label="Sorteren" data-wijzig="setSorteer">
               <option value="nieuw">Nieuwste eerst</option>
               <option value="veiling">Per veiling</option>
               <option value="sluit">Sluit het eerst</option>
@@ -128,6 +129,53 @@
 
       <!-- ── Kavel analyseren ── -->
       <section id="tab-analyse" class="panel">
+        <div class="seg modus-seg" role="group" aria-label="Wat wil je doen">
+          <button type="button" class="active" id="modus-kavel" aria-pressed="true" data-klik="modus" data-a="kavel">Kavel analyseren</button>
+          <button type="button" id="modus-waarde" aria-pressed="false" data-klik="modus" data-a="waarde">Waardecheck</button>
+        </div>
+
+        <div id="waarde-deel" style="display:none">
+          <div class="ph">
+            <div>
+              <h1>Snelle waardecheck</h1>
+              <p>Fotografeer een artikel en zie wat het tweedehands ongeveer waard is. Geen veilinglink nodig.</p>
+            </div>
+          </div>
+          <div class="card" id="w-form">
+            <div class="field">
+              <span class="lbl">Foto&rsquo;s</span>
+              <div class="drop" id="w-zone">
+                <input type="file" id="w-foto-input" accept="image/*" multiple aria-label="Foto maken of kiezen" />
+                <i class="ico" data-i="image"></i>
+                <span><strong>Maak een foto</strong> of kies bestanden</span>
+              </div>
+              <div class="previews" id="w-previews"></div>
+              <div class="help">Hooguit 4 foto&rsquo;s. Een foto van het typeplaatje helpt het meest.</div>
+            </div>
+            <div class="field">
+              <label for="w-naam">Merk en type <span class="opt">(optioneel, maakt het preciezer)</span></label>
+              <input class="input" type="text" id="w-naam" maxlength="120" autocomplete="off" placeholder="Bijv. Bosch GSB 18V-21" data-enter="waardecheck">
+            </div>
+            <div class="field">
+              <span class="lbl">Staat</span>
+              <div class="seg drie" role="group" aria-label="Staat van het artikel">
+                <button type="button" class="active" id="w-staat-werkt" aria-pressed="true" data-klik="wStaat" data-a="werkt">Werkt</button>
+                <button type="button" id="w-staat-defect" aria-pressed="false" data-klik="wStaat" data-a="defect">Defect</button>
+                <button type="button" id="w-staat-onbekend" aria-pressed="false" data-klik="wStaat" data-a="onbekend">Weet niet</button>
+              </div>
+            </div>
+            <button class="btn btn-primary btn-lg btn-block" id="w-btn" data-klik="waardecheck">Check de waarde</button>
+            <div class="help" style="margin-top:6px;text-align:center">Een check telt als één analyse.</div>
+            <div class="msg err" id="w-err" role="alert"></div>
+          </div>
+          <div class="card" id="w-bezig" style="display:none" aria-live="polite">
+            <div class="bezig-h"><span class="spinner"></span><h2>Waarde wordt opgezocht</h2></div>
+            <p class="help">Dit duurt meestal minder dan een minuut. Houd de app open.</p>
+          </div>
+          <div id="w-resultaat" style="display:none"></div>
+        </div>
+
+        <div id="kavel-deel">
         <div class="ph">
           <div>
             <h1>Kavel analyseren</h1>
@@ -146,30 +194,30 @@
         <div class="card" id="analyse-form">
           <div class="field">
             <label for="kavel-url">Veiling-URL</label>
-            <input class="input" type="text" id="kavel-url" inputmode="url" autocomplete="off" placeholder="https://…" oninput="syncVeilingVelden()" />
+            <input class="input" type="text" id="kavel-url" inputmode="url" autocomplete="off" placeholder="https://…" data-invoer="syncVeilingVelden" />
             <div class="help">Plak hier de link naar het veilingkavel.</div>
           </div>
 
           <div class="field">
             <label for="veiling-kies">Veilinghuis en kosten</label>
-            <select class="input select" id="veiling-kies" onchange="kiesVeiling()"></select>
+            <select class="input select" id="veiling-kies" data-wijzig="kiesVeiling"></select>
             <div class="vk-grid">
-              <div><label class="ctl-l" for="vk-opgeld">Veilingkosten (opgeld)</label><div class="money pct"><input class="input" type="text" id="vk-opgeld" inputmode="decimal" oninput="vkHandmatig()" aria-label="Veilingkosten in procenten" /><span>%</span></div></div>
-              <div><label class="ctl-l" for="vk-btw">Btw</label><div class="money pct"><input class="input" type="text" id="vk-btw" inputmode="decimal" oninput="vkHandmatig()" aria-label="Btw in procenten" /><span>%</span></div></div>
-              <div><label class="ctl-l" for="vk-vast">Vaste kosten per kavel</label><div class="money"><span>&euro;</span><input class="input" type="text" id="vk-vast" inputmode="decimal" oninput="vkHandmatig()" aria-label="Vaste kosten per kavel in euro" /></div></div>
-              <div><label class="ctl-l" for="vk-regeling">Btw-regeling</label><select class="input select" id="vk-regeling" onchange="vkHandmatig()"></select></div>
+              <div><label class="ctl-l" for="vk-opgeld">Veilingkosten (opgeld)</label><div class="money pct"><input class="input" type="text" id="vk-opgeld" inputmode="decimal" data-invoer="vkHandmatig" aria-label="Veilingkosten in procenten" /><span>%</span></div></div>
+              <div><label class="ctl-l" for="vk-btw">Btw</label><div class="money pct"><input class="input" type="text" id="vk-btw" inputmode="decimal" data-invoer="vkHandmatig" aria-label="Btw in procenten" /><span>%</span></div></div>
+              <div><label class="ctl-l" for="vk-vast">Vaste kosten per kavel</label><div class="money"><span>&euro;</span><input class="input" type="text" id="vk-vast" inputmode="decimal" data-invoer="vkHandmatig" aria-label="Vaste kosten per kavel in euro" /></div></div>
+              <div><label class="ctl-l" for="vk-regeling">Btw-regeling</label><select class="input select" id="vk-regeling" data-wijzig="vkHandmatig"></select></div>
             </div>
             <div class="veiling-hint" id="veiling-hint"></div>
             <label class="ctl-check" style="margin-top:12px"><input type="checkbox" id="vk-lees" checked> Kosten van de kavelpagina lezen <span class="opt">(aanbevolen)</span></label>
             <div class="help">De app leest opgeld, vaste kosten en btw-regeling van de veilingpagina zelf, omdat die per veiling verschillen. Bovenstaande waarden worden gebruikt als de pagina ze niet vermeldt, of als je ze zelf aanpast.</div>
-            <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px" onclick="beheerVeilingen()"><i class="ico" data-i="percent"></i>Veilinghuizen en percentages beheren</button>
+            <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px" data-klik="beheerVeilingen"><i class="ico" data-i="percent"></i>Veilinghuizen en percentages beheren</button>
           </div>
 
           <div class="field">
             <span class="lbl">Bod</span>
             <div class="seg" role="group" aria-label="Soort bod">
-              <button type="button" class="bod-btn active" id="bod-ander" onclick="setBodType('ander',this)">Huidig bod</button>
-              <button type="button" class="bod-btn" id="bod-eigen" onclick="setBodType('eigen',this)">Mijn bod</button>
+              <button type="button" class="bod-btn active" id="bod-ander" data-klik="bodType" data-a="ander">Huidig bod</button>
+              <button type="button" class="bod-btn" id="bod-eigen" data-klik="bodType" data-a="eigen">Mijn bod</button>
             </div>
             <div class="money"><span>&euro;</span><input class="input" type="text" inputmode="decimal" id="huidig-bod" placeholder="bijv. 250" aria-label="Bedrag in euro" /></div>
             <div class="help" id="bod-hint">Huidig hoogste bod op de veiling. Laat leeg om het van de kavelpagina te lezen.</div>
@@ -205,8 +253,8 @@
           </div>
 
           <label class="ctl-check" style="margin:0 0 14px"><input type="checkbox" id="prijs-hergebruik" checked> Prijzen hergebruiken als dit product de afgelopen 3 dagen al is opgezocht <span class="opt">(bespaart kosten)</span></label>
-          <button class="btn btn-primary btn-lg btn-block" id="analyse-btn" onclick="analyseer()"><span id="analyse-btn-txt">Analyseer kavel</span></button>
-          <button type="button" class="btn btn-secondary btn-block" id="batch-btn" onclick="openBatch()" style="margin-top:10px">Meerdere links plakken</button>
+          <button class="btn btn-primary btn-lg btn-block" id="analyse-btn" data-klik="analyseer"><span id="analyse-btn-txt">Analyseer kavel</span></button>
+          <button type="button" class="btn btn-secondary btn-block" id="batch-btn" data-klik="openBatch" style="margin-top:10px">Meerdere links plakken</button>
           <div class="help" style="margin:6px 0 0;text-align:center">Plak een lijst met links en laat ze na elkaar analyseren.</div>
           <div class="msg err" id="analyse-err" role="alert"></div>
         </div>
@@ -223,6 +271,7 @@
           <div class="skel skel-wide"></div>
           <div class="skel skel-wide" style="width:70%"></div>
         </div>
+        </div>
       </section>
 
       <!-- ── Gewonnen ── -->
@@ -238,12 +287,12 @@
             <div class="empty-ico"><i class="ico" data-i="trophy"></i></div>
             <h2>Nog geen gewonnen kavels</h2>
             <p>Gewonnen kavels komen hier te staan zodra je ze markeert. Zo blijft je overzicht beperkt tot kavels waar je nog op kunt bieden.</p>
-            <div class="btns"><button class="btn btn-secondary" onclick="switchTab('overzicht')">Naar mijn kavels</button></div>
+            <div class="btns"><button class="btn btn-secondary" data-klik="tab" data-a="overzicht">Naar mijn kavels</button></div>
           </div>
         </div>
         <div id="gew-inhoud" style="display:none">
           <div class="winst-strip" id="winst-strip"></div>
-          <div class="toolbar"><button class="btn btn-secondary btn-sm" onclick="exporteerCsv(true)"><i class="ico" data-i="download"></i>Exporteren voor je boekhouding</button></div>
+          <div class="toolbar"><button class="btn btn-secondary btn-sm" data-klik="exporteerCsv" data-a="gewonnen"><i class="ico" data-i="download"></i>Exporteren voor je boekhouding</button></div>
           <div class="kgrid" id="gewonnen-list"></div>
         </div>
       </section>
@@ -266,6 +315,19 @@
             <li><span class="hn">4</span><div><b>Bekijk marktwaarde en totale kosten</b><span>Zie in &eacute;&eacute;n blik wat je kwijt bent en wat je er naar verwachting voor terugkrijgt.</span></div></li>
             <li><span class="hn">5</span><div><b>Volg het advies</b><span>Gebruik het als startpunt en controleer de marktprijs zelf voordat je biedt.</span></div></li>
           </ol>
+        </div>
+
+        <div class="card" id="hulp-waardecheck">
+          <div class="card-h"><h2>Snelle waardecheck: wat is mijn artikel waard?</h2></div>
+          <p class="help" style="margin:0 0 12px">Voor spullen zonder veilingkavel. Je hebt geen link, bod of opgeld nodig. Tik op de plusknop (of &ldquo;Kavel analyseren&rdquo; in het menu) en kies bovenaan <b>Waardecheck</b>.</p>
+          <ol class="howto">
+            <li><span class="hn">1</span><div><b>Maak een foto</b><span>Hooguit 4 foto&rsquo;s. Een foto van het typeplaatje helpt het meest.</span></div></li>
+            <li><span class="hn">2</span><div><b>Vul merk en type in als je die weet, en kies de staat</b><span>Werkt, Defect of Weet niet. Met merk en type is de uitkomst preciezer. Kies je &ldquo;Weet niet&rdquo;, dan gaat de waarde daar niet vanzelf van omlaag.</span></div></li>
+            <li><span class="hn">3</span><div><b>Tik op &ldquo;Check de waarde&rdquo;</b><span>Je ziet wat het tweedehands ongeveer opbrengt bij verkoop aan een particulier, met de gevonden advertenties. Dat zijn vooral vraagprijzen; er wordt vaak minder betaald. Is er te weinig vergelijkingsmateriaal, dan staat er &ldquo;Onvoldoende&rdquo;.</span></div></li>
+            <li><span class="hn">4</span><div><b>Controleer de herkenning</b><span>Klopt het artikel niet, tik dan op &ldquo;Naam aanpassen en opnieuw checken&rdquo;. De app ziet op een foto niet elk gebrek.</span></div></li>
+            <li><span class="hn">5</span><div><b>Wil je op zo&rsquo;n artikel bieden?</b><span>Tik op &ldquo;Bereken maximaal veilingbod&rdquo; en kies het veilinghuis, opgeld en btw. Dat kost geen extra analyse; het komt dan in Mijn kavels te staan.</span></div></li>
+          </ol>
+          <p class="help" style="margin:12px 0 0">Een check telt als één analyse; opnieuw checken ook. Eindigt hij in &ldquo;Onvoldoende&rdquo;, dan gaat hij niet van je tegoed af (hooguit 5 van zulke uitkomsten per dag). De waardecheck zelf wordt niet in Mijn kavels bewaard: alleen je laatste blijft in dit tabblad van je browser staan. Klopt de prijs of herkenning niet, meld het dan onder het resultaat.</p>
         </div>
 
         <div class="card">
@@ -345,12 +407,12 @@
         </details>
         <details class="faq">
           <summary>Waar worden mijn gegevens bewaard?</summary>
-          <div class="fb">Je kavels staan in de browser van dit apparaat en bij je account op de server, zodat je ze overal ziet. Voor een analyse stuurt de app de link en je opmerking naar de server. Die leest de kavelpagina en laat Claude (van Anthropic) de prijzen opzoeken. Je hoeft zelf geen Anthropic-account of sleutel te hebben. Je wachtwoord wordt alleen versleuteld bewaard.<span class="alleen-betalen"> Betalingen lopen via Stripe; de app ziet je betaalgegevens niet.</span></div>
+          <div class="fb">Je kavels staan in de browser van dit apparaat en bij je account op de server, zodat je ze overal ziet. Voor een analyse stuurt de app de link, je opmerking en eventuele foto&rsquo;s naar de server. Die leest de kavelpagina en laat Claude (van Anthropic) de prijzen opzoeken. Je hoeft zelf geen Anthropic-account of sleutel te hebben. Je wachtwoord wordt alleen versleuteld bewaard.<span class="alleen-betalen"> Betalingen lopen via Stripe; de app ziet je betaalgegevens niet.</span></div>
         </details>
         <details class="faq">
           <summary>Hoeveel analyses kan ik doen?</summary>
           <div class="fb">
-            <p>Je krijgt elke maand een vast aantal analyses; hoeveel je er nog hebt zie je onder Account. Op de 1e van de maand begint de teller opnieuw. Een analyse telt mee zodra hij gelukt is. Mislukt er iets, dan telt hij niet.</p>
+            <p>Je krijgt elke maand een vast aantal analyses; hoeveel je er nog hebt zie je onder Account. De teller begint opnieuw op de dag dat je abonnement wordt verlengd. Een analyse telt mee zodra hij gelukt is. Mislukt er iets, dan telt hij niet.</p>
             <p>Een ander bod doorrekenen via Bod wijzigen kost geen analyse.</p>
             <p class="alleen-betalen">Met een abonnement krijg je meer analyses per maand. Je betaalt maandelijks via Stripe en kunt op elk moment opzeggen of wisselen via Account &rarr; Abonnement beheren.</p>
             <p>Je kavels worden bewaard bij je account, zodat je ze op telefoon en computer ziet.</p>
@@ -363,11 +425,11 @@
   </div>
 
   <nav class="tabbar" aria-label="Navigatie">
-    <button class="tab-item active" data-tab="home" onclick="switchTab('home')"><i class="ico" data-i="home"></i><span>Home</span></button>
-    <button class="tab-item" data-tab="overzicht" onclick="switchTab('overzicht')"><i class="ico" data-i="grid"></i><span>Kavels</span></button>
-    <button class="tab-item tab-plus" data-tab="analyse" onclick="nieuwKavel()" aria-label="Kavel analyseren"><span class="plus-rond"><i class="ico" data-i="plus"></i></span></button>
-    <button class="tab-item" data-tab="gewonnen" onclick="switchTab('gewonnen')"><i class="ico" data-i="trophy"></i><span>Gewonnen</span></button>
-    <button class="tab-item" data-tab="handleiding" onclick="switchTab('handleiding')"><i class="ico" data-i="book"></i><span>Hulp</span></button>
+    <button class="tab-item active" data-tab="home" data-klik="tab" data-a="home"><i class="ico" data-i="home"></i><span>Home</span></button>
+    <button class="tab-item" data-tab="overzicht" data-klik="tab" data-a="overzicht"><i class="ico" data-i="grid"></i><span>Kavels</span></button>
+    <button class="tab-item tab-plus" data-tab="analyse" data-klik="nieuwKavel" aria-label="Kavel analyseren"><span class="plus-rond"><i class="ico" data-i="plus"></i></span></button>
+    <button class="tab-item" data-tab="gewonnen" data-klik="tab" data-a="gewonnen"><i class="ico" data-i="trophy"></i><span>Gewonnen</span></button>
+    <button class="tab-item" data-tab="handleiding" data-klik="tab" data-a="handleiding"><i class="ico" data-i="book"></i><span>Hulp</span></button>
   </nav>
 </div>
 
@@ -385,6 +447,8 @@
 <script src="account.js"></script>
 <script src="functies.js"></script>
 <script src="home.js"></script>
+<script src="waarde.js"></script>
+<script src="acties.js"></script>
 <script src="start.js"></script>
 </body>
 </html>

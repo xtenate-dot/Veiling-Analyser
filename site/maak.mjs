@@ -86,7 +86,7 @@ function voorbeeld(nl) {
   <div class="kaartje"><span>${nl ? 'Bied maximaal' : 'Bid at most'}</span><b>€45</b><span>${nl ? 'voor 20% marge · quitte bij €56' : 'for a 20% margin · break-even at €56'}</span></div>
 </div>`;
 }
-const REVIEWS_JS = (nl) => `<script>
+const REVIEWS_CODE = (nl) => `
 (function(){
   // De sectie bestaat pas als er echte reviews zijn; zonder reviews staat er niets op de pagina.
   var kop = ${nl ? "'Wat gebruikers zeggen'" : "'What users say'"};
@@ -104,7 +104,9 @@ const REVIEWS_JS = (nl) => `<script>
     if (plek && plek.parentNode) plek.parentNode.insertBefore(box, plek); else document.querySelector('main, body').appendChild(box);
   }).catch(function(){});
 })();
-</script>`;
+`;
+// Als los bestand, omdat het beveiligingsbeleid geen code in de pagina toestaat
+const REVIEWS_JS = (nl) => '<script src="/reviews-' + (nl ? 'nl' : 'en') + '.js"></script>';
 
 // ── Homepagina NL ──
 const HOME_NL = pagina({
@@ -278,9 +280,9 @@ const GIDS = [
     bron: 'Algemene voorwaarden en veelgestelde vragen HNVI', bronUrl: 'https://www.hnvi.nl/faq'
   },
   {
-    slug: 'troostwijk', naam: 'Troostwijk Auctions', land: 'Nederland en België',
+    slug: 'troostwijk', naam: 'Troostwijk Auctions', land: 'Nederland en België', gecontroleerd: '30 december 2026', gecontroleerdIso: '2026-12-30',
     kort: 'Opgeld verschilt per veiling, plus btw',
-    cijfers: [['Opgeld', 'Per veiling', 'staat bij de veiling'], ['Btw', 'Erbij', 'volgens de veiling'], ['Vaste kosten per kavel', 'Geen', 'in de algemene voorwaarden']],
+    cijfers: [['Opgeld', 'Per veiling', 'staat bij de veiling'], ['Btw', 'Erbij', 'volgens de veiling'], ['Vaste kosten per kavel', 'Soms', 'bij sommige kavels een vast bedrag']],
     tekst: '<p>Troostwijk rekent opgeld: een percentage over je bod, plus btw. Hoe hoog dat percentage is, staat niet in de algemene voorwaarden maar in de voorwaarden van elke veiling. Kijk dus per veiling, of laat de app het van de kavelpagina lezen.</p><p>Biedingen zijn altijd zonder opgeld en belastingen: wat je bovenop je bod betaalt, komt er na het gunnen bij.</p>',
     extra: '<h2>Let op</h2><ul class="lijst"><li>Haal je een kavel niet op tijd op, dan kan Troostwijk opslag- en administratiekosten rekenen, volgens de algemene voorwaarden minstens €350.</li><li>Herroep je als consument een aankoop, dan rekent Troostwijk volgens de voorwaarden €25 per kavel voor de kosten.</li></ul><h2>BVA Auctions</h2><p>De website van BVA Auctions (bva-auctions.com) stuurt inmiddels door naar Troostwijk Auctions (gecontroleerd op 31 oktober 2026). Beide horen bij TBAuctions. Lees meer op de pagina over <a href="/veilinggids/bva-auctions">BVA Auctions</a>.</p>',
     bron: 'Algemene voorwaarden online veiling TroostwijkAuctions.com', bronUrl: 'https://api.troostwijkauctions.com/salefile/terms/36301/0/126?language=nl'
@@ -303,19 +305,21 @@ const GIDS = [
     bron: 'Catawiki Help: What is the Buyer Protection fee?', bronUrl: 'https://auction.catawiki.com/en/help/fees/what-is-the-buyer-protection-fee'
   },
   {
-    slug: 'xl-auctions', naam: 'XL Auctions', land: 'Nederland',
+    slug: 'xl-auctions', naam: 'XL Auctions', land: 'Nederland', gecontroleerd: '30 december 2026', gecontroleerdIso: '2026-12-30',
     kort: 'Opgeld per veiling, bod en kosten exclusief btw',
-    cijfers: [['Opgeld', 'Per veiling', 'bijvoorbeeld 10% (veiling juni 2026)'], ['Btw', 'Erbij', 'bod en bijkomende kosten zijn exclusief btw'], ['Verzendkosten', 'Apart', 'inclusief btw, als verzenden kan']],
-    tekst: '<p>Bij XL Auctions staat bij elk kavel hoeveel opgeld je betaalt. Bij een veiling in juni 2026 was dat 10%. Je bod en eventuele bijkomende kosten zijn exclusief btw; verzendkosten zijn inclusief btw. Het percentage kan per veiling verschillen, dus kijk het na bij het kavel, of laat de app het van de kavelpagina lezen.</p>',
+    cijfers: [['Opgeld', 'Per veiling', 'bijvoorbeeld 10% of 15% (kavels in 2026)'], ['Btw', 'Erbij', 'bod en bijkomende kosten zijn exclusief btw'], ['Verzendkosten', 'Apart', 'inclusief btw, als verzenden kan']],
+    tekst: '<p>Bij XL Auctions staat bij elk kavel hoeveel opgeld je betaalt. Bij kavels uit 2026 kwamen we 10% en 15% tegen. Je bod en eventuele bijkomende kosten zijn exclusief btw; verzendkosten zijn inclusief btw. Het percentage kan per veiling verschillen, dus kijk het na bij het kavel, of laat de app het van de kavelpagina lezen.</p>',
     bron: 'Kavelpagina XL Auctions, veiling 2769 (juni 2026)', bronUrl: 'https://xlauctions.com/en/veilingen/2769/kavels/20260618-2769-2'
   },
   {
     slug: 'venduehuis', naam: 'Venduehuis Den Haag', land: 'Nederland',
     kort: 'Margeregeling, koperscommissie inclusief btw',
-    cijfers: [['Koperscommissie (opgeld)', 'Per veiling', 'inclusief btw'], ['Btw over je bod', 'Meestal niet', 'margeregeling, tenzij anders vermeld'], ['Opslag na de ophaaltermijn', '€30', 'per maand per 2 m²']],
-    tekst: '<p>Bij het Venduehuis vallen kavels onder de margeregeling, tenzij er iets anders staat. Over je bod komt dan geen btw. Bovenop je bod betaal je koperscommissie (opgeld), inclusief btw. Hoe hoog die is, staat niet in de algemene voorwaarden maar bij de veiling.</p>',
+    voorbeeld: { bod: 100, regels: [['Koperscommissie 30%, inclusief btw', 30]], totaal: 130, noot: 'Uitgaande van de margeregeling: dan komt er geen btw over je bod.' },
+    cijfers: [['Koperscommissie (opgeld)', '30%', 'inclusief btw, tot €100.000; daarboven 24%'], ['Btw over je bod', 'Meestal niet', 'margeregeling, tenzij anders vermeld'], ['Opslag na de ophaaltermijn', '€30', 'per maand per 2 m²']],
+    tekst: '<p>Bij het Venduehuis vallen kavels onder de margeregeling, tenzij er iets anders staat. Over je bod komt dan geen btw. Bovenop je bod betaal je koperscommissie (opgeld), inclusief btw. Volgens de tarievenpagina van het Venduehuis is dat 30% tot €100.000 en 24% over het meerdere. Bied je via Invaluable of Drouot, dan komt daar 5% of 3% bij.</p>',
     extra: '<h2>Let op</h2><ul class="lijst"><li>Haal je een kavel niet op tijd op, dan rekent het Venduehuis opslag: €30 per maand per 2 m².</li><li>Wordt een kavel dat je niet ophaalt opnieuw geveild, dan betaal je de kosten daarvan, minstens €150 per veiling.</li><li>Ophalen is voor jouw rekening.</li></ul>',
-    bron: 'Algemene voorwaarden Venduehuis (november 2024)', bronUrl: 'https://www.venduehuis.com/static/uploads/96/Algemene%20Voorwaarden%20NL%20Nov%202024.pdf'
+    bron: 'Tarieven Venduehuis Den Haag', bronUrl: 'https://www.venduehuis.com/nl/kopen/tarieven-algemene-voorwaarden/',
+    gecontroleerd: '30 december 2026', gecontroleerdIso: '2026-12-30'
   },
   {
     slug: 'vavato', naam: 'Vavato', land: 'België en Nederland',
@@ -327,11 +331,12 @@ const GIDS = [
   },
   {
     slug: 'nedveiling', naam: 'Nedveiling', land: 'Nederland',
-    kort: '15% opgeld, plus btw over het opgeld',
-    cijfers: [['Opgeld', '15%', 'tenzij vooraf anders vermeld'], ['Btw', '21%', 'over het opgeld'], ['Vaste kosten per kavel', 'Geen', 'in de voorwaarden']],
-    voorbeeld: { bod: 100, regels: [['Opgeld 15%', 15], ['Btw 21% over het opgeld', 3.15]], totaal: 118.15, noot: 'Komt er bij een kavel ook btw over het bod, dan staat dat bij het kavel. Bezorgkosten komen er bij als je laat bezorgen.' },
-    tekst: '<p>Volgens de voorwaarden van Nedveiling is het opgeld 15% van je bod, tenzij Nedveiling vóór de veiling een ander bedrag noemt. Over het opgeld betaal je btw. Vaste kosten per kavel staan niet in de voorwaarden; alleen bij te laat betalen rekent Nedveiling €10 administratiekosten.</p>',
-    bron: 'Veilingvoorwaarden Nedveiling (pdf)', bronUrl: 'https://www.nedveiling.nl/files/terms.pdf'
+    kort: '15% opgeld, btw over bod en opgeld',
+    cijfers: [['Opgeld', '15%', 'tenzij vooraf anders vermeld'], ['Btw', '21%', 'over bod en opgeld'], ['Vaste kosten per kavel', 'Geen', 'in de voorwaarden']],
+    voorbeeld: { bod: 100, regels: [['Opgeld 15%', 15], ['Btw 21% over €115,00', 24.15]], totaal: 139.15, noot: 'Geldt bij een kavel een andere btw-regel, dan staat dat bij het kavel. Bezorgkosten komen er bij als je laat bezorgen.' },
+    tekst: '<p>Volgens de voorwaarden van Nedveiling is het opgeld 15% van je bod, tenzij Nedveiling vóór de veiling een ander bedrag noemt. Volgens de voorwaarden komt de btw bovenop zowel het bod als het opgeld. Vaste kosten per kavel staan niet in de voorwaarden; alleen bij te laat betalen rekent Nedveiling €10 administratiekosten.</p>',
+    bron: 'Veilingvoorwaarden Nedveiling (pdf)', bronUrl: 'https://www.nedveiling.nl/files/terms.pdf',
+    gecontroleerd: '30 december 2026', gecontroleerdIso: '2026-12-30'
   }
 ];
 const NOG = ['Onlineveilingmeester', 'Klaz', 'Surplex', 'Openbare Verkopen', 'Dome Auctions', 'Auctelia', 'DTZ'];
@@ -593,4 +598,5 @@ for (const [pad, inhoud] of Object.entries(BESTANDEN)) {
   mkdirSync(dirname(doel), { recursive: true });
   writeFileSync(doel, inhoud);
 }
+for (const nl of [true, false]) writeFileSync(new URL('./www/reviews-' + (nl ? 'nl' : 'en') + '.js', import.meta.url), REVIEWS_CODE(nl));
 console.log('Website gebouwd: ' + Object.keys(BESTANDEN).length + ' bestanden in site/www');

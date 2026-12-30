@@ -22,7 +22,7 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
   await page.screenshot({ path: OUT + '/srv-welkom.png' });
 
   // Account maken
-  await page.click('#welkom-knoppen >> text=Account maken');
+  await page.click('#welkom-knoppen >> text=Account maken'); await page.waitForTimeout(150); // venster zet eerst de cursor in het eerste veld
   await page.fill('#li-email', 'klant@voorbeeld.nl');
   await page.fill('#li-ww', 'kort');
   await page.click('#modal-actions .btn-primary');
@@ -119,7 +119,7 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
   await page.waitForFunction(() => !window.account, null, { timeout: 5000 });
   const naUit = await lokaal();
   check('Na uitloggen: geen kavels meer in geheugen of opslag', naUit.kavels === 0 && (!naUit.opslag || naUit.opslag === '[]') && !naUit.eigenaar, naUit);
-  await page.evaluate(() => vraagInloggen('registreren'));
+  await page.evaluate(() => vraagInloggen('registreren')); await page.waitForTimeout(150); // venster zet eerst de cursor in het eerste veld
   await page.fill('#li-email', 'tweede@voorbeeld.nl');
   await page.fill('#li-ww', 'geheim456');
   await page.click('#modal-actions .btn-primary');
@@ -135,14 +135,14 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
   await page.waitForFunction(() => !window.account);
   await page.evaluate(() => { localStorage.setItem('hnvi_kavels', JSON.stringify([{ id: 'oud1', titel: 'Vreemd kavel', status: 'actief', pagina: {}, prijzen: null }])); localStorage.removeItem('va_eigenaar'); });
   await page.reload(); await page.waitForTimeout(500);
-  await page.evaluate(() => vraagInloggen('inloggen'));
+  await page.evaluate(() => vraagInloggen('inloggen')); await page.waitForTimeout(150); // venster zet eerst de cursor in het eerste veld
   await page.fill('#li-email', 'tweede@voorbeeld.nl'); await page.fill('#li-ww', 'geheim456');
   await page.click('#modal-actions .btn-primary');
   await page.waitForFunction(() => window.account, null, { timeout: 8000 });
   await page.waitForTimeout(800);
   check('Kavels zonder bekende eigenaar worden bij inloggen niet overgenomen', await page.evaluate(() => kavels.length === 0 && !/Vreemd/.test(localStorage.getItem('hnvi_kavels') || '')));
   await page.evaluate(() => uitloggen()); await page.waitForFunction(() => !window.account);
-  await page.evaluate(() => vraagInloggen('inloggen'));
+  await page.evaluate(() => vraagInloggen('inloggen')); await page.waitForTimeout(150); // venster zet eerst de cursor in het eerste veld
   await page.fill('#li-email', 'klant@voorbeeld.nl'); await page.fill('#li-ww', 'geheim123');
   await page.click('#modal-actions .btn-primary');
   await page.waitForFunction(() => window.kavels && kavels.length === 3, null, { timeout: 8000 }).catch(() => {});

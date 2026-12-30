@@ -4,7 +4,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { createHmac } from 'node:crypto';
-import { verwerk, meldingenVersturen } from '../src/index.js';
+import { verwerk, meldingenVersturen, periodeVan } from '../src/index.js';
 import { createECDH, hkdfSync, createDecipheriv, createPublicKey, verify as cryptoVerify } from 'node:crypto';
 import '../../kern.js';
 const K = globalThis.VAKern;
@@ -615,7 +615,7 @@ const zoek = v2 && v2.tools.find(t => t.name === 'web_search');
 check('Auto: 3 zoekopdrachten, geen eBay/bol.com, autosites niet openen', zoek && zoek.max_uses === 3 && !/bol\.com|ebay\.nl/.test(v2.messages[0].content) && v2.tools[0].blocked_domains.includes('autoscout24.nl') && /RDW/.test(v2.messages[0].content) && /38000 km/.test(v2.messages[0].content));
 const tokRij = JSON.parse(db.prepare('SELECT tokens FROM verbruik WHERE gebruiker_id = ? ORDER BY id DESC LIMIT 1').get(idK).tokens || 'null');
 check('Tokens per analyse bewaard (in, uit, aanroepen)', tokRij && tokRij.in === 49000 && tokRij.uit === 1300 && tokRij.aanroepen === 2, tokRij);
-check('Auto: prijzen alleen gedeeld per kenteken', db.prepare("SELECT COUNT(*) AS n FROM prijscache WHERE sleutel LIKE 'voertuig:HGJ13B|%'").get().n === 1);
+check('Auto: prijzen alleen gedeeld per kenteken', db.prepare("SELECT COUNT(*) AS n FROM prijscache WHERE sleutel LIKE 'voertuig2:HGJ13B|%'").get().n === 1);
 AUTO1.kenteken = 'ZZ-99-ZZ'; AUTO1.titel = 'Auto zonder bekend kenteken';
 r = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/auto-2', hergebruik: false }, tkK);
 check('Onbekend kenteken: analyse lukt wel, met waarschuwing', r.status === 200 && !r.data.pagina.rdw && r.data.waarschuwingen.some(w => /niet gevonden bij de RDW/.test(w)), r.data && r.data.waarschuwingen);
@@ -1082,6 +1082,40 @@ check('Vierde account vanaf hetzelfde adres krijgt geen gratis analyses, en hoor
   check('Na opschonen rekent een testaccount af als nieuwe klant', r.status === 200 && !vd.get('customer') && vd.get('customer_email') === 'ronde2d@voorbeeld.nl');
 
   env.WELKOM_TEGOED = oudW; env.EIGENAAR_EMAIL = oudE; globalThis.fetch = origFetch;
+}
+
+// 16. Limiet per betaalperiode en aanmelden met bestaande adressen
+{
+  const U = (j, m, d) => Date.UTC(j, m - 1, d, 12);
+  const g = { periode_start: U(2027, 1, 15), periode_einde: U(2027, 2, 15) };
+  const p1 = periodeVan(g, 'regelmatig', U(2027, 2, 1));
+  check('Periode loopt van verlengdag tot verlengdag, niet per kalendermaand', p1.begin === U(2027, 1, 15) && p1.einde === U(2027, 2, 15), p1);
+  const p2 = periodeVan(g, 'regelmatig', U(2027, 3, 20));
+  check('Verlenging nog niet binnen: de periode schuift vanzelf op', p2.begin === U(2027, 3, 15) && p2.einde === U(2027, 4, 15), p2);
+  const eind = periodeVan({ periode_start: U(2027, 1, 31) }, 'regelmatig', U(2027, 3, 1));
+  check('Start op de 31e: februari eindigt op de 28e, daarna weer de 31e', eind.begin === U(2027, 2, 28) && eind.einde === U(2027, 3, 31), eind);
+  const zonder = periodeVan({ periode_einde: U(2027, 2, 15) }, 'regelmatig', U(2027, 2, 1));
+  check('Zonder startdatum: een maand vóór de einddatum', zonder.begin === U(2027, 1, 15), zonder);
+  const gratis = periodeVan(g, 'gratis', U(2027, 2, 1));
+  check('Zonder abonnement geldt de kalendermaand', new Date(gratis.begin).getUTCDate() === 1, gratis);
+
+  const pid = env.DB._db.prepare("SELECT id FROM gebruikers ORDER BY id DESC").get().id;
+  env.DB._db.prepare("UPDATE gebruikers SET stripe_klant = 'cus_per', stripe_abonnement = 'sub_per' WHERE id = ?").run(pid);
+  await webhook({ type: 'customer.subscription.updated', data: { object: { id: 'sub_per', customer: 'cus_per', status: 'active', items: { data: [{ price: { id: 'price_basis' }, current_period_start: 1797400000, current_period_end: 1800000000 }] } } } });
+  const opgeslagen = env.DB._db.prepare('SELECT periode_start, periode_einde FROM gebruikers WHERE id = ?').get(pid);
+  check('Webhook bewaart begin en einde van de betaalperiode', opgeslagen.periode_start === 1797400000000 && opgeslagen.periode_einde === 1800000000000, opgeslagen);
+
+  const oudCode = env.UITNODIGINGSCODE; delete env.UITNODIGINGSCODE;
+  const oudTs = env.TURNSTILE_SECRET; delete env.TURNSTILE_SECRET;
+  const kop = { 'CF-Connecting-IP': '10.77.0.1' };
+  const reg = email => api('POST', '/api/registreer', { email, wachtwoord: 'geheim123' }, null, kop);
+  await reg('bestaatal@voorbeeld.nl');
+  const st = [];
+  for (let i = 0; i < 4; i++) st.push((await reg('bestaatal@voorbeeld.nl')).status);
+  check('Na 3 bestaande adressen vanaf één internetadres stopt aanmelden', st.join() === '409,409,409,429', st);
+  const nieuw = await reg('echtnieuw@voorbeeld.nl');
+  check('Dan geeft een nieuw adres dezelfde melding (verraadt niets)', nieuw.status === 429, nieuw.status);
+  env.UITNODIGINGSCODE = oudCode; env.TURNSTILE_SECRET = oudTs;
 }
 
 console.log('\n' + (aantal - fouten) + ' van ' + aantal + ' controles OK' + (fouten ? ' — ' + fouten + ' FOUT(EN)' : ''));

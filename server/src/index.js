@@ -114,10 +114,27 @@ async function huidigeGebruiker(request, env) {
 // Tijdelijke markering in verbruik.url voor een analyse die is vastgelegd maar nog loopt
 const RESERVERING = '__loopt__';
 function maandBegin() { const d = new Date(); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); }
+// Zelfde dag en tijd n maanden verder (31 januari + 1 maand = 28 of 29 februari)
+function plusMaanden(ms, n) {
+  const d = new Date(ms), uit = new Date(ms);
+  uit.setUTCDate(1); uit.setUTCMonth(d.getUTCMonth() + n);
+  uit.setUTCDate(Math.min(d.getUTCDate(), new Date(Date.UTC(uit.getUTCFullYear(), uit.getUTCMonth() + 1, 0)).getUTCDate()));
+  return uit.getTime();
+}
+// De periode waarover de abonnementslimiet telt: de betaalmaand bij Stripe. Zonder abonnement de kalendermaand.
+// Komt het bericht over een verlenging laat binnen, dan schuift de periode vanzelf een maand op.
+export function periodeVan(g, plan, nu = Date.now()) {
+  const anker = g.periode_start || (g.periode_einde ? plusMaanden(g.periode_einde, -1) : null);
+  if (plan === 'gratis' || !anker) return { begin: maandBegin(), einde: plusMaanden(maandBegin(), 1) };
+  let n = 0;
+  while (plusMaanden(anker, n + 1) <= nu) n++;
+  return { begin: plusMaanden(anker, n), einde: plusMaanden(anker, n + 1) };
+}
+const datumNl = ms => new Date(ms).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', timeZone: 'Europe/Amsterdam' });
 // Telt alleen analyses die uit het abonnement zelf kwamen. Analyses uit welkomsttegoed of een losse bundel (uit_tegoed = 1)
 // tellen niet mee voor de maandlimiet; die staan al in het tegoed.
-async function verbruikDezeMaand(env, gebruikerId) {
-  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM verbruik WHERE gebruiker_id = ? AND tijd >= ? AND uit_tegoed = 0').bind(gebruikerId, maandBegin()).first();
+async function verbruikInPeriode(env, gebruikerId, begin) {
+  const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM verbruik WHERE gebruiker_id = ? AND tijd >= ? AND uit_tegoed = 0').bind(gebruikerId, begin).first();
   return r ? r.n : 0;
 }
 // ── Limieten tegen misbruik ──────────────────────────────────────────────────
@@ -227,11 +244,13 @@ function beschikbaarVan(limiet, gebruikt, saldo) { return Math.max(0, limiet - g
 async function accountInfo(env, g) {
   const p = plannen(env), b = bundels(env);
   const plan = planVan(env, g);
-  const gebruikt = await verbruikDezeMaand(env, g.id), saldo = await saldoVan(env, g.id);
+  const periode = periodeVan(g, plan);
+  const gebruikt = await verbruikInPeriode(env, g.id, periode.begin), saldo = await saldoVan(env, g.id);
   const kanBetalen = !!env.STRIPE_SECRET_KEY;
   return {
     id: g.id, email: g.email, plan: plan, plan_naam: p[plan].naam,
-    gebruikt: gebruikt, limiet: p[plan].limiet, tegoed: saldo, beschikbaar: beschikbaarVan(p[plan].limiet, gebruikt, saldo),
+    gebruikt: gebruikt, limiet: p[plan].limiet, per_uur: p[plan].perUur, tegoed: saldo, beschikbaar: beschikbaarVan(p[plan].limiet, gebruikt, saldo),
+    teller_vernieuwt: periode.einde,
     abonnement_status: g.abonnement_status || null, periode_einde: g.periode_einde || null, abonnement_stopt: !!g.abonnement_stopt,
     kan_betalen: kanBetalen,
     email_geverifieerd: !!g.email_geverifieerd || !emailControle(env),
@@ -261,7 +280,11 @@ async function registreer(request, env) {
       if (!persoonlijk) throw new Fout(403, 'code', 'Vul de juiste uitnodigingscode in. Die krijg je van de beheerder van de app. Een persoonlijke code werkt alleen met het e-mailadres waarvoor je hem kreeg.');
     }
   }
+  // Tegen uitproberen welke adressen al een account hebben: na 3 bestaande adressen in een uur stopt aanmelden vanaf dit internetadres.
+  // Dit geldt dan voor elk adres, zodat de melding zelf niets verraadt.
+  if (ip && await vrijOm(env, 'ip-bestaat:' + ip, 3, 3600000)) throw new Fout(429, 'even_wachten', 'Er zijn vanaf dit internetadres te veel pogingen gedaan. Probeer het over een uur opnieuw.');
   const bestaat = await env.DB.prepare('SELECT id FROM gebruikers WHERE email = ? OR email_kanon = ?').bind(email, kanon).first();
+  if (bestaat && ip) await limiet(env, 'ip-bestaat:' + ip, 3, 3600000, 'Er zijn vanaf dit internetadres te veel pogingen gedaan. Probeer het over een uur opnieuw.');
   if (bestaat) throw new Fout(409, 'bestaat', 'Er is al een account met dit e-mailadres. Log in of herstel je wachtwoord.');
   const zout = willekeurig(16);
   const res = await env.DB.prepare('INSERT INTO gebruikers (email, email_kanon, wachtwoord_hash, zout, plan, aangemaakt) VALUES (?, ?, ?, ?, ?, ?)')
@@ -547,6 +570,7 @@ export function zorgVoorSchema(env) {
     await kolomErbij('ALTER TABLE aankopen ADD COLUMN betaling TEXT');
     await kolomErbij('ALTER TABLE aankopen ADD COLUMN teruggeboekt INTEGER NOT NULL DEFAULT 0');
     await kolomErbij('ALTER TABLE gebruikers ADD COLUMN abonnement_stopt INTEGER NOT NULL DEFAULT 0');
+    await kolomErbij('ALTER TABLE gebruikers ADD COLUMN periode_start INTEGER');
     await kolomErbij('ALTER TABLE verbruik ADD COLUMN uit_tegoed INTEGER NOT NULL DEFAULT 0');
     // 1 = tegoed is bijgeschreven; aankopen van vóór deze kolom zijn dat al
     await kolomErbij('ALTER TABLE aankopen ADD COLUMN bijgeschreven INTEGER NOT NULL DEFAULT 1');
@@ -961,7 +985,8 @@ async function analyse(request, env) {
   if (emailControle(env) && !g.email_geverifieerd) throw new Fout(403, 'niet_geverifieerd', 'Bevestig eerst je e-mailadres met de code die we je hebben gestuurd.');
   const p = plannen(env);
   const plan = planVan(env, g);
-  const gebruikt = await verbruikDezeMaand(env, g.id);
+  const periode = periodeVan(g, plan);
+  const gebruikt = await verbruikInPeriode(env, g.id, periode.begin);
   const saldo = await saldoVan(env, g.id);
   const uitTegoed = gebruikt >= p[plan].limiet;
   const betalingMislukt = plan === 'gratis' && ['past_due', 'unpaid'].includes(g.abonnement_status);
@@ -969,7 +994,7 @@ async function analyse(request, env) {
     ? 'De laatste betaling van je abonnement is mislukt, daarom staat het even stil. Werk je betaalgegevens bij onder Account; zodra de betaling is gelukt kun je weer analyseren.'
     : plan === 'gratis'
     ? (env.STRIPE_SECRET_KEY ? 'Je gratis analyses zijn op. Koop een losse bundel of kies een abonnement om verder te gaan.' : 'Je gratis analyses zijn op. Een ander bod doorrekenen kan wel gewoon.')
-    : 'Je hebt deze maand alle ' + p[plan].limiet + ' analyses van je abonnement gebruikt. Koop een losse bundel, kies een groter abonnement of wacht tot de 1e van volgende maand.');
+    : 'Je hebt alle ' + p[plan].limiet + ' analyses van je abonnement voor deze maandperiode gebruikt. Koop een losse bundel, kies een groter abonnement of wacht tot ' + datumNl(periode.einde) + '.');
   if (uitTegoed && saldo <= 0) throw geenTegoed();
   // Hooguit 2 analyses tegelijk per gebruiker; een aanvraag die vastloopt telt na 3 minuten niet meer mee
   const lopend = await env.DB.prepare('SELECT COUNT(*) AS n FROM pogingen WHERE email = ? AND tijd > ?').bind('lopend:' + g.id, Date.now() - 180000).first();
@@ -999,7 +1024,7 @@ async function analyse(request, env) {
   let reservering = null, uitTegoedNu = false;
   if (p[plan].limiet > 0) {
     const rr = await env.DB.prepare('INSERT INTO verbruik (gebruiker_id, tijd, usd, url, uit_tegoed) SELECT ?, ?, 0, ?, 0 WHERE (SELECT COUNT(*) FROM verbruik WHERE gebruiker_id = ? AND tijd >= ? AND uit_tegoed = 0) < ?')
-      .bind(g.id, Date.now(), RESERVERING, g.id, maandBegin(), p[plan].limiet).run();
+      .bind(g.id, Date.now(), RESERVERING, g.id, periode.begin, p[plan].limiet).run();
     if (rr.meta && rr.meta.changes) reservering = rr.meta.last_row_id;
   }
   if (!reservering) {
@@ -1012,7 +1037,9 @@ async function analyse(request, env) {
   let res;
   try {
     await env.DB.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').bind('lopend:' + g.id, lopendTijd).run();
-    res = await K.analyseer({ url, extra, fotos, hergebruik: b.hergebruik !== false }, {
+    // Staat van het artikel, alleen door de waardecheck meegestuurd
+    const staat = ['werkt', 'defect', 'onbekend'].includes(b.staat) ? b.staat : null;
+    res = await K.analyseer({ url, extra, fotos, staat, hergebruik: b.hergebruik !== false }, {
       anthropic: anthropicVia(env, teller),
       haalPagina: haalPagina,
       // Open data van de RDW: gratis, zonder sleutel. Hooguit 6 seconden, anders zonder RDW verder
@@ -1234,11 +1261,12 @@ async function verwerkAbonnement(env, sub, gebruikerId, nieuw) {
   const plan = actief ? (planVanPrijs(env, prijsId) || 'gratis') : 'gratis';
   // Opgezegd, maar nog betaald tot het einde van de periode: de klant moet dat in de app kunnen zien
   const stopt = (sub.cancel_at_period_end || sub.cancel_at) && actief ? 1 : 0;
+  const start = (sub.current_period_start || (item && item.current_period_start) || 0) * 1000 || null;
   const q = nieuw && gebruikerId
-    ? env.DB.prepare('UPDATE gebruikers SET plan = ?, stripe_klant = ?, stripe_abonnement = ?, abonnement_status = ?, periode_einde = ?, abonnement_stopt = ? WHERE id = ?').bind(plan, sub.customer, sub.id, sub.status, einde, stopt, gebruikerId)
+    ? env.DB.prepare('UPDATE gebruikers SET plan = ?, stripe_klant = ?, stripe_abonnement = ?, abonnement_status = ?, periode_einde = ?, abonnement_stopt = ?, periode_start = ? WHERE id = ?').bind(plan, sub.customer, sub.id, sub.status, einde, stopt, start, gebruikerId)
     // Stripe garandeert geen volgorde: een laat 'active'-bericht mag een al gestopt abonnement niet weer aanzetten
-    : env.DB.prepare("UPDATE gebruikers SET plan = ?, stripe_abonnement = ?, abonnement_status = ?, periode_einde = ?, abonnement_stopt = ? WHERE (id = ? OR stripe_klant = ?) AND (stripe_abonnement IS NULL OR stripe_abonnement = ?) AND NOT (stripe_abonnement = ? AND COALESCE(abonnement_status, '') = 'canceled' AND ? <> 'canceled')")
-        .bind(plan, sub.id, sub.status, einde, stopt, gebruikerId || 0, sub.customer || '', sub.id, sub.id, sub.status);
+    : env.DB.prepare("UPDATE gebruikers SET plan = ?, stripe_abonnement = ?, abonnement_status = ?, periode_einde = ?, abonnement_stopt = ?, periode_start = ? WHERE (id = ? OR stripe_klant = ?) AND (stripe_abonnement IS NULL OR stripe_abonnement = ?) AND NOT (stripe_abonnement = ? AND COALESCE(abonnement_status, '') = 'canceled' AND ? <> 'canceled')")
+        .bind(plan, sub.id, sub.status, einde, stopt, start, gebruikerId || 0, sub.customer || '', sub.id, sub.id, sub.status);
   await q.run();
 }
 // Hoort de Stripe-sleutel bij live of bij test? null = sleutel ontbreekt of is onbekend
