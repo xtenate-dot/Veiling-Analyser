@@ -17,6 +17,8 @@ const info = async () => (await fetch('http://localhost:8787/__test/foto-info'))
   await page.goto('http://localhost:8080/app.html');
   await page.waitForFunction(() => window.serverInfo);
   await page.click('#welkom-knoppen >> text=Account maken');
+  // De app zet zelf de cursor in het eerste veld; daarop wachten, anders belandt het wachtwoord soms in dat veld
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'li-email');
   await page.fill('#li-email', 'fotos' + Date.now() + '@voorbeeld.nl'); await page.fill('#li-ww', 'geheim123');
   await page.click('#modal-actions .btn-primary');
   await page.waitForFunction(() => window.account && window.account.email);
@@ -85,8 +87,12 @@ const info = async () => (await fetch('http://localhost:8787/__test/foto-info'))
   await page.route('**/api/analyse', () => {});
   await page.evaluate(() => { window.VA_CONFIG.analyse_max_ms = 1500; });
   await page.fill('#kavel-url', 'https://www.testveiling.nl/kavel/91');
-  await page.click('#analyse-btn');
+  // Twee keer tegelijk starten (foto's al klaar) mag maar één aanvraag geven, dus ook maar één keer tegoed
+  let dubbel = 0; const telDubbel = r => { if (r.url().endsWith('/api/analyse')) dubbel++; }; page.on('request', telDubbel);
+  await page.evaluate(() => { analyseer(); analyseer(); });
   await page.waitForSelector('#analyse-err', { state: 'visible', timeout: 8000 });
+  page.off('request', telDubbel);
+  check('Dubbel starten geeft één aanvraag', dubbel === 1, dubbel);
   const melding = await page.textContent('#analyse-err');
   check('Te lang wachten: afgebroken met eerlijke uitleg', /duurt te lang/.test(melding) && /meegeteld/.test(melding), melding);
   check('De analyseknop is weer te gebruiken', await page.isEnabled('#analyse-btn'));

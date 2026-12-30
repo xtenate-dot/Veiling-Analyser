@@ -74,6 +74,19 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
     await dicht();
   });
 
+  await stap('Lang venster op een telefoon', async () => {
+    const tel = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true });
+    const t = await tel.newPage();
+    await t.route('**/*', r => { const u = new URL(r.request().url()); const f = path.join(pub, u.pathname === '/app' ? 'app.html' : u.pathname); return u.host === 'veilinganalyser.nl' && fs.existsSync(f) && fs.statSync(f).isFile() ? r.fulfill({ path: f }) : r.abort(); });
+    await t.goto('https://veilinganalyser.nl/app'); await t.waitForTimeout(500);
+    await t.evaluate(() => beheerVeilingen()); await t.waitForTimeout(400);
+    const m = await t.evaluate(() => { const b = document.getElementById('modal-body'); b.scrollTop = 200; return { kan: b.scrollHeight > b.clientHeight, schoof: b.scrollTop, veld: !!document.activeElement.closest('#modal-body'), pagina: getComputedStyle(document.body).overflow, anim: getComputedStyle(document.querySelector('.modal')).animationName }; });
+    check('Veilinghuizen: venster kan schuiven, geen veld vanzelf actief, pagina erachter staat vast', m.kan && m.schoof === 200 && !m.veld && m.pagina === 'hidden' && m.anim === 'vaag', m);
+    await t.evaluate(() => closeModal());
+    check('Na sluiten schuift de pagina weer', await t.evaluate(() => getComputedStyle(document.body).overflow) !== 'hidden');
+    await tel.close();
+  });
+
   await stap('Analyse', async () => {
     await page.click('.sidebar [data-klik="tab"][data-a="home"]');
     await page.fill('#home form input', 'https://www.testveiling.nl/kavel/88');

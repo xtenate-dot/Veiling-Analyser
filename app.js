@@ -120,10 +120,16 @@ function openModal(titel, bodyHtml, acties) {
     box.appendChild(b);
   });
   document.getElementById('modal').classList.add('open');
-  var focusEl = document.querySelector('#modal-body input') || box.lastChild;
+  document.documentElement.classList.add('modal-open');
+  mb.scrollTop = 0;
+  // Telefoon: in een lang venster niet vanzelf een veld aanklikken, anders kan het scrollen vast komen te zitten
+  var lang = window.matchMedia && window.matchMedia('(pointer: coarse)').matches && mb.scrollHeight > mb.clientHeight + 4;
+  var focusEl = lang ? null : (document.querySelector('#modal-body input') || box.lastChild);
   if (focusEl) setTimeout(function() { focusEl.focus(); }, 30);
+  // Safari op de iPhone ziet het scrollvlak soms pas nadat het opnieuw is opgebouwd
+  if (lang) requestAnimationFrame(function() { mb.style.overflowY = 'hidden'; requestAnimationFrame(function() { mb.style.overflowY = ''; }); });
 }
-function closeModal() { modalVuil = false; document.getElementById('modal').classList.remove('open'); }
+function closeModal() { modalVuil = false; document.getElementById('modal').classList.remove('open'); document.documentElement.classList.remove('modal-open'); }
 function bevestig(titel, tekst, label, gevaar, fn) {
   openModal(titel, esc(tekst), [
     { label: 'Annuleren', cls: 'btn-secondary' },
@@ -1239,6 +1245,7 @@ async function analyseer() {
     toast('Even wachten, de foto\'s worden nog klaargezet…');
     try { await fotoRij; } finally { wachtOpFotos = false; }
   }
+  if (faseNu === 'bezig') return; // er loopt al een analyse: niet nog een keer versturen (kost tegoed)
   var url = leesLink('kavel-url');
   var bodStr = document.getElementById('huidig-bod').value.trim();
   var extra = document.getElementById('extra-txt').value.trim();
