@@ -45,6 +45,7 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
     await page.click('#modal-body [data-klik="inloggen"][data-a="inloggen"]');
     check('Tabblad Inloggen werkt', await titel() === 'Inloggen');
     await page.click('#modal-body [data-klik="inloggen"][data-a="registreren"]');
+    await page.waitForTimeout(150); // venster zet eerst de cursor in het eerste veld
     await page.fill('#li-email', 'csp' + Date.now() + '@voorbeeld.nl'); await page.fill('#li-ww', 'geheim123');
     await page.press('#li-ww', 'Enter');
     await page.waitForFunction(() => window.account && window.account.email);

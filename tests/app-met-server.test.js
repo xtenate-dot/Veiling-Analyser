@@ -95,6 +95,8 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
   const [ics] = await Promise.all([page.waitForEvent('download'), page.evaluate(i => zetInAgenda(i), idx)]);
   const icsTxt = require('fs').readFileSync(await ics.path(), 'utf8');
   check('Agenda-bestand: afspraak 15 min voor sluiting (18:00 UTC)', /DTSTART:20991031T174500Z/.test(icsTxt) && /DTEND:20991031T180000Z/.test(icsTxt), icsTxt.match(/DTSTART:\S+/)[0]);
+  // Als het tegoed op is opent de app na hooguit 1,5 seconde vanzelf het venster Account; wacht dat af, anders komt het hier overheen
+  await page.waitForTimeout(1700);
   // Agenda koppelen: persoonlijke link waar de agenda-app de sluittijden ophaalt
   await page.evaluate(() => agendaKoppelen());
   await page.waitForSelector('#ag-url');
