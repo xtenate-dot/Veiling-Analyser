@@ -1037,7 +1037,9 @@ async function analyse(request, env) {
   let res;
   try {
     await env.DB.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').bind('lopend:' + g.id, lopendTijd).run();
-    res = await K.analyseer({ url, extra, fotos, hergebruik: b.hergebruik !== false }, {
+    // Staat van het artikel, alleen door de waardecheck meegestuurd
+    const staat = ['werkt', 'defect', 'onbekend'].includes(b.staat) ? b.staat : null;
+    res = await K.analyseer({ url, extra, fotos, staat, hergebruik: b.hergebruik !== false }, {
       anthropic: anthropicVia(env, teller),
       haalPagina: haalPagina,
       // Open data van de RDW: gratis, zonder sleutel. Hooguit 6 seconden, anders zonder RDW verder

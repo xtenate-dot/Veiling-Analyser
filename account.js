@@ -331,17 +331,20 @@ async function openPortaal() {
 }
 // ── "Klopt er iets niet?" bij een analyse ──
 function vraagFeedback(idx) {
-  var k = kavels[idx]; if (!k) return;
+  var k = kavels[idx]; if (k) vraagFeedbackOver(k);
+}
+// Ook voor een waardecheck: die heeft geen link en geen veilingkosten
+function vraagFeedbackOver(k, waarde) {
   var h = '<p style="margin:0 0 12px">Wat klopt er niet aan de analyse van <strong>' + esc(k.titel || 'dit kavel') + '</strong>? Hiermee maken we de app beter.</p>' +
     '<div class="form-rij"><label for="fb-soort">Wat is er mis?</label><select class="input" id="fb-soort">' +
-    '<option value="prijs">De prijzen kloppen niet</option><option value="product">Verkeerd product herkend</option><option value="kosten">De veilingkosten kloppen niet</option><option value="anders">Iets anders</option></select></div>' +
+    '<option value="prijs">De prijzen kloppen niet</option><option value="product">Verkeerd product herkend</option>' + (waarde ? '' : '<option value="kosten">De veilingkosten kloppen niet</option>') + '<option value="anders">Iets anders</option></select></div>' +
     '<div class="form-rij"><label for="fb-tekst">Toelichting <span class="opt">(optioneel)</span></label><textarea class="input" id="fb-tekst" rows="4" maxlength="1000" placeholder="Bijvoorbeeld: dit model verkoopt eerder voor €60"></textarea></div>' +
     '<div class="msg err" id="fb-err" role="alert"></div>';
   openModal('Klopt er iets niet?', h, [
     { label: 'Annuleren', cls: 'btn-secondary' },
     { label: 'Versturen', cls: 'btn-primary', keepOpen: true, fn: async function() {
       try {
-        await apiCall('/api/feedback', { method: 'POST', body: { soort: document.getElementById('fb-soort').value, tekst: document.getElementById('fb-tekst').value, kavel_url: k.url || '', product: k.titel || '' } });
+        await apiCall('/api/feedback', { method: 'POST', body: { soort: document.getElementById('fb-soort').value, tekst: document.getElementById('fb-tekst').value, kavel_url: k.url || '', product: (waarde ? 'Waardecheck: ' : '') + (k.titel || '') } });
         closeModal(); toast('Dank je wel! We kijken ernaar.');
       } catch (e) { toonMsg('fb-err', e.message); }
     } }
@@ -421,6 +424,7 @@ async function verwijderAccount() {
 var LOKALE_SLEUTELS = ['hnvi_kavels', 'va_prijscache', 'va_sync_stand', 'va_batch_laatst', 'va_agenda_url', 'va_meldingen', 'va_api_totaal', 'va_tarief_gevraagd'];
 function wisLokaleGegevens() {
   LOKALE_SLEUTELS.forEach(function(k) { try { localStorage.removeItem(k); } catch (e) {} });
+  if (typeof wWis === 'function') wWis();
   try { localStorage.removeItem('va_eigenaar'); } catch (e) {}
   kavels = []; syncStand = {};
   try { herberekenAlles(); updateBadge(); renderOverzicht(); renderGewonnen(); } catch (e) {}

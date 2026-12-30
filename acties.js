@@ -43,6 +43,14 @@
 
     // Analyseren en overzicht
     analyseer: function() { analyseer(); },
+    modus: function(el) { kiesModus(A(el)); },
+    waardecheck: function() { waardecheck(); },
+    wStaat: function(el) { wKiesStaat(A(el)); },
+    wNieuw: function() { wWis(); },
+    wAanpassen: function() { wAanpassen(); },
+    wBevestig: function() { wBevestig(); },
+    wNaarBod: function() { wNaarBod(); },
+    wFeedback: function() { if (wCheck) vraagFeedbackOver(wCheck.k, true); },
     openBatch: function() { openBatch(); },
     plakLink: function() { plakLink(); },
     snelAnalyse: function(el, e) { snelAnalyse(e); },

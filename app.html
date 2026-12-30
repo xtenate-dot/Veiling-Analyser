@@ -128,6 +128,53 @@
 
       <!-- ── Kavel analyseren ── -->
       <section id="tab-analyse" class="panel">
+        <div class="seg modus-seg" role="group" aria-label="Wat wil je doen">
+          <button type="button" class="active" id="modus-kavel" aria-pressed="true" data-klik="modus" data-a="kavel">Kavel analyseren</button>
+          <button type="button" id="modus-waarde" aria-pressed="false" data-klik="modus" data-a="waarde">Waardecheck</button>
+        </div>
+
+        <div id="waarde-deel" style="display:none">
+          <div class="ph">
+            <div>
+              <h1>Snelle waardecheck</h1>
+              <p>Fotografeer een artikel en zie wat het tweedehands ongeveer waard is. Geen veilinglink nodig.</p>
+            </div>
+          </div>
+          <div class="card" id="w-form">
+            <div class="field">
+              <span class="lbl">Foto&rsquo;s</span>
+              <div class="drop" id="w-zone">
+                <input type="file" id="w-foto-input" accept="image/*" multiple aria-label="Foto maken of kiezen" />
+                <i class="ico" data-i="image"></i>
+                <span><strong>Maak een foto</strong> of kies bestanden</span>
+              </div>
+              <div class="previews" id="w-previews"></div>
+              <div class="help">Hooguit 4 foto&rsquo;s. Een foto van het typeplaatje helpt het meest.</div>
+            </div>
+            <div class="field">
+              <label for="w-naam">Merk en type <span class="opt">(optioneel, maakt het preciezer)</span></label>
+              <input class="input" type="text" id="w-naam" maxlength="120" autocomplete="off" placeholder="Bijv. Bosch GSB 18V-21" data-enter="waardecheck">
+            </div>
+            <div class="field">
+              <span class="lbl">Staat</span>
+              <div class="seg drie" role="group" aria-label="Staat van het artikel">
+                <button type="button" class="active" id="w-staat-werkt" aria-pressed="true" data-klik="wStaat" data-a="werkt">Werkt</button>
+                <button type="button" id="w-staat-defect" aria-pressed="false" data-klik="wStaat" data-a="defect">Defect</button>
+                <button type="button" id="w-staat-onbekend" aria-pressed="false" data-klik="wStaat" data-a="onbekend">Weet niet</button>
+              </div>
+            </div>
+            <button class="btn btn-primary btn-lg btn-block" id="w-btn" data-klik="waardecheck">Check de waarde</button>
+            <div class="help" style="margin-top:6px;text-align:center">Een check telt als één analyse.</div>
+            <div class="msg err" id="w-err" role="alert"></div>
+          </div>
+          <div class="card" id="w-bezig" style="display:none" aria-live="polite">
+            <div class="bezig-h"><span class="spinner"></span><h2>Waarde wordt opgezocht</h2></div>
+            <p class="help">Dit duurt meestal minder dan een minuut. Houd de app open.</p>
+          </div>
+          <div id="w-resultaat" style="display:none"></div>
+        </div>
+
+        <div id="kavel-deel">
         <div class="ph">
           <div>
             <h1>Kavel analyseren</h1>
@@ -222,6 +269,7 @@
           <div class="skel-row"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
           <div class="skel skel-wide"></div>
           <div class="skel skel-wide" style="width:70%"></div>
+        </div>
         </div>
       </section>
 
@@ -385,6 +433,7 @@
 <script src="account.js"></script>
 <script src="functies.js"></script>
 <script src="home.js"></script>
+<script src="waarde.js"></script>
 <script src="acties.js"></script>
 <script src="start.js"></script>
 </body>

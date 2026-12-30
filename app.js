@@ -218,6 +218,7 @@ function switchTab(name) {
 function nieuwKavel() {
   var wasResultaat = faseNu === 'resultaat';
   switchTab('analyse');
+  kiesModus('kavel');
   if (wasResultaat) resetFormulier();
   if (faseNu !== 'bezig') setFase('invoer');
 }
@@ -1186,7 +1187,7 @@ function bouwKavel(res, inv) {
     mp_gemiddeld: mp.gemiddeld, mp_laag: mp.laag, mp_hoog: mp.hoog,
     ebay_gemiddeld: prijzen.ebay ? prijzen.ebay.gemiddeld : null,
     nieuwprijs: prijzen.nieuwprijs, prijzen: prijzen, live: prijzen.live,
-    pagina: pagina ? { titel: pagina.titel, staat: pagina.staat, staat_toelichting: pagina.staat_toelichting, aantal_stuks: pagina.aantal_stuks,
+    pagina: pagina ? { titel: pagina.titel, staat: pagina.staat, staat_toelichting: pagina.staat_toelichting, staat_van_koper: !!pagina.staat_van_koper, aantal_stuks: pagina.aantal_stuks,
       aantal_biedingen: pagina.aantal_biedingen, openingsbod: pagina.openingsbod || null, sluit: pagina.sluit, sluit_iso: pagina.sluit_iso, veiling_naam: pagina.veiling_naam || null, locatie: pagina.locatie, opmerkingen: pagina.opmerkingen, foto: pagina.foto || null,
       voertuig: !!pagina.voertuig, kenteken: pagina.kenteken || null, kilometerstand: pagina.kilometerstand || null, bouwjaar: pagina.bouwjaar || null, rdw: pagina.rdw || null } : null,
     zoekterm: (pagina && pagina.zoekterm) || null,
@@ -1297,7 +1298,7 @@ async function analyseer() {
     updateBadge();
     if (res.verbruik) toonVerbruik(res.verbruik);
     toonAnalyseResultaat(k);
-    toast('Analyse opgeslagen in je overzicht', huidigeTab !== 'analyse' ? { label: 'Bekijk', fn: function() { switchTab('analyse'); } } : null);
+    toast('Analyse opgeslagen in je overzicht', huidigeTab !== 'analyse' ? { label: 'Bekijk', fn: function() { switchTab('analyse'); kiesModus('kavel'); } } : null);
   } catch (e) {
     console.error('Analyse fout:', e);
     setFase('invoer');
@@ -1721,7 +1722,7 @@ function toonAnalyseResultaat(d, behoudScroll) {
   h += '</div>';
   h += '<h2>' + esc(d.titel || 'Onbekend product') + '</h2>';
   h += '<div class="hero-meta" style="margin-top:6px">' + meta.map(function(m) { return '<span>' + m + '</span>'; }).join('') + '</div>';
-  if (pg.staat && pg.staat !== 'onbekend') h += '<p class="hero-meta" style="margin-top:4px">Staat volgens de veiling: ' + esc(pg.staat) + (pg.staat_toelichting ? ', ' + esc(pg.staat_toelichting) : '') + '</p>';
+  if (pg.staat && pg.staat !== 'onbekend') h += '<p class="hero-meta" style="margin-top:4px">Staat volgens ' + (pg.staat_van_koper ? 'jou' : 'de veiling') + ': ' + esc(pg.staat) + (pg.staat_toelichting ? ', ' + esc(pg.staat_toelichting) : '') + '</p>';
   h += '<p class="uitleg">' + (ond ? 'Dit lijkt een partij van meerdere stuks' + (partijAantal(d) ? ' (ongeveer ' + partijAantal(d) + ')' : '') + '. De prijzen gelden voor één stuk, dus er is nog geen betrouwbaar advies. Controleer hieronder bij Prijzen controleren de opbrengst per stuk.' : d.kosten ? esc(a.tekst) : 'Er is nog geen bod bekend, dus de marge kan niet worden berekend.') + '</p>';
   if (d.adviesReden && !ond) h += '<p class="reden">' + esc(d.adviesReden) + '</p>';
   h += '</div>';
@@ -2118,6 +2119,7 @@ function renderOverzicht() {
 function openDetail(idx) {
   var k = kavels[idx];
   switchTab('analyse');
+  kiesModus('kavel');
   if (k.prijzen) toonAnalyseResultaat(k);
   else heranalyseer(idx);
 }
@@ -2158,8 +2160,11 @@ function wbOpslaan(idx) {
 function heranalyseer(idx) {
   var k = kavels[idx];
   switchTab('analyse');
+  kiesModus('kavel');
   resetFormulier();
   document.getElementById('kavel-url').value = k.url || '';
+  // Zonder link (foto of waardecheck) is de productnaam het uitgangspunt
+  if (!k.url) document.getElementById('extra-txt').value = k.titel || '';
   if (k.huidig_bod) document.getElementById('huidig-bod').value = String(k.huidig_bod);
   if (k.aantal_handmatig) document.getElementById('aantal-stuks').value = String(k.aantal_handmatig);
   if (typeof k.verkoopkosten === 'number') document.getElementById('verkoopkosten-in').value = bedragTxt(k.verkoopkosten);

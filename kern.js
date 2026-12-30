@@ -574,7 +574,7 @@
       PRIJS_REGELS;
     var prompt = 'Product: ' + product + '\n' +
       (pagina && pagina.titel ? 'Titel op de veilingsite: ' + pagina.titel + '\n' : '') +
-      (pagina && pagina.staat ? 'Staat volgens de veiling: ' + pagina.staat + (pagina.staat_toelichting ? ' (' + pagina.staat_toelichting + ')' : '') + '\n' : '') +
+      (pagina && pagina.staat ? 'Staat volgens ' + (pagina.staat_van_koper ? 'de eigenaar' : 'de veiling') + ': ' + pagina.staat + (pagina.staat_toelichting ? ' (' + pagina.staat_toelichting + ')' : '') + '\n' : '') +
       (pagina && pagina.aantal_stuks > 1 ? 'Aantal stuks in het kavel: ' + pagina.aantal_stuks + '\n' : '') +
       (extra ? 'Opmerking van de koper: ' + extra + '\n' : '') +
       '\n\nVul dit JSON-object in:\n' + PRIJS_JSON;
@@ -1301,6 +1301,12 @@
         if (pagina.rdw.taxi) waarschuwingen.push('Volgens de RDW is dit voertuig als taxi gebruikt. Dat drukt de verkoopprijs meestal.');
         if (pagina.rdw.tellerstand && !/logisch/i.test(pagina.rdw.tellerstand)) waarschuwingen.push('De RDW beoordeelt de tellerstand als "' + pagina.rdw.tellerstand + '". Wees voorzichtig: de kilometerstand is mogelijk niet betrouwbaar.');
       }
+    }
+    // Waardecheck: de gebruiker zegt zelf in welke staat het artikel is. Dat gaat voor wat de AI op de foto dacht te zien
+    var STAAT_VAN_KOPER = { werkt: 'gebruikt', defect: 'defect', onbekend: 'onbekend' };
+    if (STAAT_VAN_KOPER[input.staat]) {
+      if (!pagina) pagina = { gevonden: false };
+      pagina.staat = STAAT_VAN_KOPER[input.staat]; pagina.staat_toelichting = ''; pagina.staat_van_koper = true;
     }
     if (deps.opStap) deps.opStap(2);
     var product = bepaalProduct(extra, pagina && pagina.gevonden ? pagina : null, url);
