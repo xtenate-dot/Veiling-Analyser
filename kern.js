@@ -1593,7 +1593,7 @@
     if (prijzen && prijzen.model_info && prijzen.model_info.uitgevoerd && prijzen.model_info.gekozen === prijzen.model_info.naar) waarschuwingen.push('Het eerste prijsonderzoek was onzeker. Daarom is met een grondiger AI-model opnieuw gezocht; deze uitkomst komt daarvan.');
     if (prijzen && prijzen.ruim && prijzen.betrouwbaarheid.niveau !== 'onvoldoende') waarschuwingen.push('Vergelijkbare uitvoeringen: er waren te weinig advertenties van exact deze uitvoering. Zie de prijs als grove richtlijn.');
     var rc = prijzen && prijzen.ruim && prijzen.ram_correctie;
-    if (rc && prijzen.betrouwbaarheid.niveau !== 'onvoldoende') waarschuwingen.push('Referentieprijzen voor ' + rc.ref_gb + 'GB of meer: dit kavel heeft ' + rc.kavel_gb + 'GB. Bij ' + rc.advertenties + ' van de ' + rc.totaal + ' advertenties is € ' + rc.aftrek + ' afgetrokken.');
+    if (rc && prijzen.betrouwbaarheid.niveau !== 'onvoldoende') waarschuwingen.push('Referentieprijzen voor ' + rc.ref_gb + 'GB of meer: dit kavel heeft ' + rc.kavel_gb + 'GB. Bij ' + rc.advertenties + ' van de ' + rc.totaal + ' advertenties is meer geheugen verrekend met € ' + rc.aftrek + ' aftrek; de richtprijs ligt niet boven de mediaan daarvan.');
     var winkel = ((prijzen && prijzen.tweedehands) || []).filter(function (a) { return a.afkeur === 'refurbished winkel' && a.prijs > 0; }).map(function (a) { return a.prijs; });
     if (winkel.length) waarschuwingen.push('Refurbished winkels vragen vanaf € ' + Math.round(Math.min.apply(null, winkel)) + ' (met garantie). Dat is een bovengrens en telt niet mee.');
     var defectTekst = defectWaarschuwing(pagina, prijzen);
