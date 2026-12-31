@@ -609,6 +609,7 @@
       (pagina && pagina.staat ? 'Staat volgens ' + (pagina.staat_van_koper ? 'de eigenaar' : 'de veiling') + ': ' + pagina.staat + (pagina.staat_toelichting ? ' (' + pagina.staat_toelichting + ')' : '') + '\n' : '') +
       (pagina && pagina.aantal_stuks > 1 ? 'Aantal stuks in het kavel: ' + pagina.aantal_stuks + '\n' : '') +
       (extra ? 'Opmerking van de koper: ' + extra + '\n' : '') +
+      'Noemt een advertentie refurbished, winkelgarantie of btw-factuur, neem dat woord dan over in het veld "staat".\n' +
       '\n\nVul dit JSON-object in:\n' + PRIJS_JSON;
     function ronde(zm, extraTekst) {
       return prijzenMetHerstel(function () {
@@ -1182,6 +1183,17 @@
   var NIEUWE_WINKELS = ['coolblue', 'bol.com', 'mediamarkt', 'amazon.', 'wehkamp', 'alternate.', 'azerty.', 'megekko', 'fonq', 'gamma.nl', 'praxis.nl', 'hornbach', 'bcc.nl', 'expert.nl', 'lego.com', 'apple.com', 'nintendo.', 'dyson.', 'philips.nl', 'samsung.com'];
   // Winkels met garantie en de Duitse markt hebben een ander prijsniveau: wel tonen, niet meetellen
   var REFURB_WINKELS = ['refurb', 'backmarket', 'back market', 'swappie', 'leapp', 'mac4sale', 'afbshop', 'afb-shop', 'flex-it', 'it-resale', 'fdk-shop', '2dehandslaptops'];
+  // Handelaarsadvertentie op een gewone marktplek, te herkennen aan titel of staat. Alleen "garantie" is niet genoeg:
+  // particulieren noemen ook de fabrieksgarantie ("HP-garantie tot 2027", "nog 1 jaar garantie", "geen garantie").
+  function handelaarSignaal(titel, staat) {
+    var t = zonderAccent(titel + ' . ' + staat)
+      .replace(/\b(niet|geen|non)[- ]?refurbished\b/g, ' ')
+      .replace(/\b(geen|zonder|nog|resterende?)\b[^.,;()]{0,25}garantie/g, ' ')
+      .replace(/\b(fabrieks?|fabrikant(en)?|hp|dell|lenovo|apple|samsung|acer|asus)[- ]?garantie/g, ' ')
+      .replace(/garantie (tot|t\/m)\b/g, ' ');
+    var m = t.match(/\brefurb\w*|\bbtw[- ]?factuur|\bfactuur (met|incl\.?) btw|\bwinkelgarantie|\b(met|incl\.?|inclusief) (\d{1,2} ?(maanden|mnd|jaar) )?garantie|\b\d{1,2} ?(maanden|mnd|jaar) garantie/);
+    return m ? m[0] : null;
+  }
   function nieuwStaatVan(titel, staat) {
     var s = String(staat || '').toLowerCase().replace(/zo goed als nieuw|bijna nieuw|als nieuw|nieuwstaat|nieuwe staat|nieuw staat|nieuwwaardig|zo goed als ongebruikt|bijna ongebruikt/g, ' ');
     var t = String(titel || '').toLowerCase().replace(/zo goed als nieuw|bijna nieuw|als nieuw|nieuwstaat|nieuwe staat|nieuw staat|nieuwwaardig|zo goed als ongebruikt|bijna ongebruikt/g, ' ');
@@ -1200,6 +1212,8 @@
       defect: !!woord,
       defect_woord: woord,
       partij: !!(pagina && pagina.aantal_stuks > 1) || !!partijWoord(String(extra || '') + ' ' + String(product || '')),
+      voertuig: !!(pagina && pagina.voertuig),
+      refurb: /refurb/i.test([extra, product, pagina && pagina.titel, pagina && pagina.staat_toelichting].join(' ')),
       nieuw: nieuwStaatVan([extra, product, pagina && pagina.titel].filter(Boolean).join(' '), [pagina && pagina.staat, pagina && pagina.staat_toelichting].filter(Boolean).join(' '))
     };
   }
@@ -1219,6 +1233,8 @@
     var bron = hostVan(a.url || '') + ' ' + zonderAccent(a.platform);
     var refurb = REFURB_WINKELS.filter(function (h) { return bron.indexOf(h) !== -1; })[0];
     if (refurb) return { reden: 'refurbished winkel', detail: 'winkelprijs met garantie; dat is meer dan een particulier ervoor krijgt' };
+    var handel = !ctx.voertuig && !ctx.refurb && ctx.nieuw !== true && handelaarSignaal(titel, staat);
+    if (handel) return { reden: 'refurbished of winkelgarantie', detail: 'de advertentie noemt "' + handel + '"; een handelaarsprijs is meer dan een particulier ervoor krijgt' };
     if (/mobile\.de/.test(bron)) return { reden: 'Duitse advertentie', detail: 'ander prijsniveau (Duitse markt); niet meegeteld' };
     var adNieuw = nieuwStaatVan(titel, staat);
     if (ctx.nieuw === false && adNieuw === true) return { reden: 'nieuw aangeboden (kavel is gebruikt)', detail: 'de advertentie biedt het product nieuw aan; het kavel is gebruikt' };
@@ -1594,8 +1610,8 @@
     if (prijzen && prijzen.ruim && prijzen.betrouwbaarheid.niveau !== 'onvoldoende') waarschuwingen.push('Vergelijkbare uitvoeringen: er waren te weinig advertenties van exact deze uitvoering. Zie de prijs als grove richtlijn.');
     var rc = prijzen && prijzen.ruim && prijzen.ram_correctie;
     if (rc && prijzen.betrouwbaarheid.niveau !== 'onvoldoende') waarschuwingen.push('Referentieprijzen voor ' + rc.ref_gb + 'GB of meer: dit kavel heeft ' + rc.kavel_gb + 'GB. Bij ' + rc.advertenties + ' van de ' + rc.totaal + ' advertenties is meer geheugen verrekend met € ' + rc.aftrek + ' aftrek; de richtprijs ligt niet boven de mediaan daarvan.');
-    var winkel = ((prijzen && prijzen.tweedehands) || []).filter(function (a) { return a.afkeur === 'refurbished winkel' && a.prijs > 0; }).map(function (a) { return a.prijs; });
-    if (winkel.length) waarschuwingen.push('Refurbished winkels vragen vanaf € ' + Math.round(Math.min.apply(null, winkel)) + ' (met garantie). Dat is een bovengrens en telt niet mee.');
+    var winkel = ((prijzen && prijzen.tweedehands) || []).filter(function (a) { return (a.afkeur === 'refurbished winkel' || a.afkeur === 'refurbished of winkelgarantie') && a.prijs > 0; }).map(function (a) { return a.prijs; });
+    if (winkel.length) waarschuwingen.push('Refurbished aanbieders en handelaren met garantie vragen vanaf € ' + Math.round(Math.min.apply(null, winkel)) + '. Dat is een bovengrens en telt niet mee.');
     var defectTekst = defectWaarschuwing(pagina, prijzen);
     if (defectTekst) waarschuwingen.push(defectTekst);
     var ongetestTekst = ongetestWaarschuwing(pagina, extra);

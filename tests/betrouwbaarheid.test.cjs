@@ -669,6 +669,13 @@ t('autosites: zoekpagina van AutoScout24 herkend en een link om zelf te kijken',
   assert.deepStrictEqual(r8.ram_correctie, { aftrek: 25, advertenties: 3, totaal: 3, ref_gb: 16, kavel_gb: 8 });
   // Twee advertenties blijft te weinig
   assert.strictEqual(K.berekenBetrouwbaarheid(K.combineerRondes(ronde([], 450), ronde(zestien.slice(0, 2), 450), acht, 'HP ProBook 440 G10', ''), acht, 'HP ProBook 440 G10', '').niveau, 'onvoldoende');
+  // Handelaarsadvertenties op Marktplaats: wel refurbished, btw-factuur en winkelgarantie; niet de fabrieksgarantie
+  const staten = (titel, staat) => { const x = { live: true, marktplaats: { gemiddeld: 400 }, tweedehands: [adv(titel, 400, { staat })] }; K.berekenBetrouwbaarheid(x, lap, naam, ''); return x.tweedehands[0].afkeur || null; };
+  const weg = 'refurbished of winkelgarantie';
+  [['HP ProBook 450 G10', 'Refurbished met garantie, dealer'], ['HP ProBook 450 G10 - Incl. Garantie', 'Gebruikt'], ['HP ProBook 450 G10', 'Zo goed als nieuw, met garantie'],
+    ['HP ProBook 450 G10 12 maanden garantie', ''], ['HP ProBook 450 G10 btw-factuur', '']].forEach(([t, s]) => assert.strictEqual(staten(t, s), weg, t + ' | ' + s));
+  [["HP ProBook 450 G10 15.6'' Garantie", 'Gebruikt, HP-garantie tot 6 februari 2027'], ['HP ProBook 450 G10', 'Nog 1 jaar garantie'], ['HP ProBook 450 G10', 'Particulier, geen garantie'],
+    ['HP ProBook 450 G10', 'Niet refurbished, met fabrieksgarantie']].forEach(([t, s]) => assert.notStrictEqual(staten(t, s), weg, t + ' | ' + s));
   // Refurbished winkel en Mobile.de tellen niet mee
   const p = { live: true, marktplaats: { gemiddeld: 400 }, tweedehands: [adv('HP ProBook 450 G10', 739, { platform: 'IT-Resale', url: 'https://www.it-resale.nl/x' }), adv('HP ProBook 450 G10', 700, { url: 'https://suchen.mobile.de/x', platform: 'Mobile.de' })] };
   K.berekenBetrouwbaarheid(p, lap, naam, '');
