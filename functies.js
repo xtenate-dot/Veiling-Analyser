@@ -179,7 +179,7 @@ async function startBatch() {
       if (res.verbruik) toonVerbruik(res.verbruik);
       slaKavelsOp(); updateBadge(); renderOverzicht();
       ok++;
-      if (rij) { rij.querySelector('.spinner').remove(); rij.querySelector('.bs').innerHTML = '<span class="pill pill-' + adviesInfo(k.advies).key + '">' + adviesInfo(k.advies).label + '</span>'; rij.querySelector('.bu').textContent = k.titel || url; }
+      if (rij) { rij.querySelector('.spinner').remove(); rij.querySelector('.bs').innerHTML = '<span class="pill pill-' + pilInfo(k).key + '">' + pilInfo(k).label + '</span>'; rij.querySelector('.bu').textContent = k.titel || url; }
     } catch (e) {
       // Daglimiet bereikt: niets mislukt, deze en de volgende links zijn gewoon niet gestart
       if (e.code === 'te_veel_onvoldoende') {

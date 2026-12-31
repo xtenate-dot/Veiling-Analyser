@@ -1312,6 +1312,10 @@ async function analyseer() {
 }
 
 // ── 5. Resultaat ────────────────────────────────────────────────────────────
+// Het label van een kavel: zonder betrouwbare waardering is het geen "Twijfel" maar "Onvoldoende"
+function pilInfo(k) {
+  return waarderingOnvoldoende(k) ? { key: 'wacht', label: 'Onvoldoende', tekst: '' } : adviesInfo(k.advies);
+}
 function adviesInfo(a) {
   if (a === 'kopen') return { key: 'kopen', label: 'Aanrader', tekst: 'Dit kavel is interessant: wat het tweedehands opbrengt ligt ruim boven je totale kosten.' };
   if (a === 'skip') return { key: 'skip', label: 'Skip', tekst: 'Na alle kosten blijft er bij de huidige prijzen geen winst over.' };
@@ -1699,7 +1703,7 @@ function toonAnalyseResultaat(d, behoudScroll) {
   var mp = d.prijzen && d.prijzen.marktplaats ? d.prijzen.marktplaats : null;
   var eb = d.prijzen && d.prijzen.ebay ? d.prijzen.ebay : null;
   var ond = partijOnbetrouwbaar(d);
-  var a = ond ? { key: 'wacht', label: 'Controle nodig', tekst: '' } : adviesInfo(d.advies);
+  var a = ond ? { key: 'wacht', label: 'Controle nodig', tekst: '' } : pilInfo(d);
   var idx = kavels.indexOf(d);
   var conf = vertrouwenInfo(mp ? mp.vertrouwen : null);
   var url = veiligeUrl(d.url);
@@ -1952,7 +1956,7 @@ function maakKavelKaart(k, i, opts) {
   opts = opts || {};
   var echteIdx = kavels.indexOf(k);
   var ond = !opts.gewonnen && partijOnbetrouwbaar(k);
-  var a = ond ? { key: 'wacht', label: 'Controle nodig' } : adviesInfo(k.advies);
+  var a = ond ? { key: 'wacht', label: 'Controle nodig' } : pilInfo(k);
   var mp = k.prijzen && k.prijzen.marktplaats;
   var url = veiligeUrl(k.url);
   var card = document.createElement('article');
