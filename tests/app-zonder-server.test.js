@@ -230,12 +230,18 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
       onbevestigd: richtprijsVan(k([], { nieuwprijs: 300 })),
       voertuig: richtprijsVan(k([], { nieuwprijs: 9000, nieuwprijs_bevestigd: true, voertuig: true })),
       nietLive: richtprijsVan(k([ad(100)], { live: false })),
+      ai: richtprijsHtml(k([], { marktplaats: { laag: 50, gemiddeld: 70, hoog: 90 } })),
+      aiMetAds: richtprijsVan(k([ad(100)], { marktplaats: { gemiddeld: 70 } })),
+      aiOnbekend: richtprijsVan(Object.assign(k([], { marktplaats: { gemiddeld: 70 } }), { herkenning: { zekerheid: 'onvoldoende' } })),
+      aiTeHoog: richtprijsVan(k([], { marktplaats: { gemiddeld: 400 }, nieuwprijs: 300, nieuwprijs_bevestigd: true })),
       genoeg: richtprijsVan(k([ad(100)], { betrouwbaarheid: { niveau: 'middel' } })) };
   });
   check('Richtprijs: alleen passende, bevestigde advertenties', rp.twee.aantal === 2 && rp.twee.laag === 100 && rp.twee.hoog === 140, rp.twee);
   check('Richtprijs: gemarkeerd als niet betrouwbaar, zonder maximaal bod', /niet betrouwbaar/.test(rp.html) && /geen maximaal bod/.test(rp.html), rp.html);
   check('Richtprijs: zonder advertenties alleen een bevestigde nieuwprijs', rp.nieuw.nieuw === 300 && rp.onbevestigd === null && rp.voertuig === null, rp);
-  check('Richtprijs: niet bij schatting zonder internet of bij voldoende bewijs', rp.nietLive === null && rp.genoeg === null, rp);
+  check('Richtprijs: zonder internet tellen advertenties niet; niets tonen bij voldoende bewijs', rp.nietLive === null && rp.genoeg === null, rp);
+  check('AI-schatting: gemarkeerd als zonder actuele data, zelf controleren', /Schatting door AI \(geen actuele data\): €\s?50 tot €\s?90/.test(rp.ai) && /Controleer het altijd zelf/.test(rp.ai) && /geen maximaal bod/.test(rp.ai), rp.ai);
+  check('AI-schatting: niet naast advertenties, bij onbekend product of boven de nieuwprijs', !rp.aiMetAds.ai && rp.aiOnbekend === null && !rp.aiTeHoog.ai, rp);
 
   // ── 6. Oude kavel (vorige versie) blijft werken ──
   const oud = await page.evaluate(() => {

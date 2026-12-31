@@ -575,30 +575,39 @@ function verkoopprijsVan(k) {
   return (typeof g === 'number' && isFinite(g) && g > 0) ? g : null;
 }
 
-// Te weinig bewijs voor een advies: toon dan wel wat er echt gevonden is, duidelijk als onbetrouwbaar gemarkeerd.
-// Alleen passende advertenties met een bevestigde link tellen; een schatting van het AI-model komt hier nooit in.
+// Te weinig bewijs voor een advies: toon dan wel wat er is, duidelijk als onbetrouwbaar gemarkeerd.
+// Eerst passende advertenties met een bevestigde link; alleen als die er niet zijn de schatting uit kennis van het AI-model.
 // Er volgt nooit een maximaal bod of koopadvies uit.
 function richtprijsVan(k) {
   var p = k && k.prijzen;
-  if (!p || p.live === false || !waarderingOnvoldoende(k)) return null;
-  var ads = (p.tweedehands || []).filter(function (a) {
+  if (!p || !waarderingOnvoldoende(k)) return null;
+  var ads = p.live === false ? [] : (p.tweedehands || []).filter(function (a) {
     return a && a.prijs > 0 && a.past !== false && !a.uitgesloten && a.bevestigd && a.url && (!a.valuta || a.valuta === 'EUR');
   });
   if (ads.length) {
     var pr = ads.map(function (a) { return a.prijs; });
     return { aantal: ads.length, laag: Math.min.apply(null, pr), hoog: Math.max.apply(null, pr) };
   }
+  var r = { aantal: 0 };
   // De catalogusprijs van een (oud) voertuig zegt niets over de waarde nu
-  if (!p.voertuig && p.nieuwprijs > 0 && p.nieuwprijs_bevestigd) return { aantal: 0, nieuw: p.nieuwprijs };
-  return null;
+  if (!p.voertuig && p.nieuwprijs > 0 && p.nieuwprijs_bevestigd) r.nieuw = p.nieuwprijs;
+  // Zonder herkend product is een schatting zinloos; een schatting boven de nieuwprijs klopt niet
+  var mp = p.marktplaats || {};
+  if (mp.gemiddeld > 0 && !(k.herkenning && k.herkenning.zekerheid === 'onvoldoende') && !(r.nieuw && mp.gemiddeld >= r.nieuw)) {
+    r.ai = { laag: mp.laag > 0 ? mp.laag : mp.gemiddeld, hoog: mp.hoog > mp.laag ? mp.hoog : mp.gemiddeld };
+  }
+  return r.nieuw || r.ai ? r : null;
 }
 function richtprijsHtml(k) {
   var r = richtprijsVan(k);
   if (!r) return '';
-  var t = r.aantal
-    ? '<b>Richtprijs (niet betrouwbaar): ' + fmt(r.laag) + (r.hoog > r.laag ? ' tot ' + fmt(r.hoog) : '') + '</b><br>Gebaseerd op ' + r.aantal + (r.aantal === 1 ? ' passende advertentie' : ' passende advertenties') +
-      ' met een controleerbare link. Dat is niet genoeg voor een advies, dus er volgt geen maximaal bod. Vraagprijzen liggen meestal hoger dan wat er echt betaald wordt.'
-    : '<b>Geen bruikbare tweedehands advertenties gevonden.</b><br>Nieuw kost dit ' + fmt(r.nieuw) + '; tweedehands ligt daar doorgaans onder. Dit is geen schatting van de verkoopprijs.';
+  var bereik = function (x) { return fmt(x.laag) + (x.hoog > x.laag ? ' tot ' + fmt(x.hoog) : ''); };
+  var t;
+  if (r.aantal) t = '<b>Richtprijs (niet betrouwbaar): ' + bereik(r) + '</b><br>Gebaseerd op ' + r.aantal + (r.aantal === 1 ? ' passende advertentie' : ' passende advertenties') +
+    ' met een controleerbare link. Dat is niet genoeg voor een advies, dus er volgt geen maximaal bod. Vraagprijzen liggen meestal hoger dan wat er echt betaald wordt.';
+  else if (r.ai) t = '<b>Schatting door AI (geen actuele data): ' + bereik(r.ai) + '</b><br>Er zijn geen bruikbare actuele advertenties gevonden. Dit komt uit de kennis van het AI-model en kan verouderd of fout zijn. Controleer het altijd zelf voordat je biedt; er volgt geen maximaal bod.' +
+    (r.nieuw ? ' Nieuw kost dit ' + fmt(r.nieuw) + '.' : '');
+  else t = '<b>Geen bruikbare tweedehands advertenties gevonden.</b><br>Nieuw kost dit ' + fmt(r.nieuw) + '; tweedehands ligt daar doorgaans onder. Dit is geen schatting van de verkoopprijs.';
   return '<div class="note richtprijs" style="margin:12px 0 0">' + ic('info') + '<span>' + t + '</span></div>';
 }
 
@@ -1519,7 +1528,7 @@ function betrouwbaarheidKaart(d) {
 function platformKaart(naam, p, tagsLabel, tags, ctl) {
   var c = vertrouwenInfo(p.vertrouwen);
   var h = '<div class="card"><div class="plat-h"><h3>' + naam + '</h3>' + (ctl ? '<span class="conf pos"><i></i>Gecontroleerd</span>' : '<span class="conf ' + c.cls + '"><i></i>Betrouwbaarheid ' + c.label.toLowerCase() + '</span>') + '</div>';
-  if (!ctl && p.vertrouwen === 'onvoldoende') h += '<div class="tip">Onvoldoende onderbouwd: er zijn te weinig passende advertenties. De schatting van het AI-model wordt niet getoond en niet voor het advies gebruikt.</div>';
+  if (!ctl && p.vertrouwen === 'onvoldoende') h += '<div class="tip">Onvoldoende onderbouwd: er zijn te weinig passende advertenties. Er wordt geen maximaal bod of advies op gebaseerd.</div>';
   if (ctl) {
     h += '<div class="range">' + (ctl.mp_laag ? '<span>' + fmt(ctl.mp_laag) + '</span>' : '') + '<b>' + fmt(p.gemiddeld) + '</b></div>';
     h += '<div class="kc-meta">' + (ctl.mp_laag ? 'Laagste &middot; gemiddeld &middot; ' : 'Gemiddeld &middot; ') + 'door jou gecontroleerd op ' + new Date(ctl.op).toLocaleDateString('nl-NL') + '. Verkooptijd (schatting): ' + esc(p.verkooptijd || '-') + '</div>';
