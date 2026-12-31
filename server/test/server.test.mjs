@@ -750,6 +750,17 @@ check('Wachtmelding bevat resterende tijd (ruim 25 en hooguit 30 minuten) en noe
   rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7005', hergebruik: false }, tkT);
   check('Na 30 minuten kan het weer', rr.data.code !== 'te_veel_onvoldoende', rr.data);
   db.prepare('DELETE FROM pogingen WHERE email = ?').run('onvoldoende:' + idT);
+  // Harde daglimiet: 12 in 24 uur, ook als ze buiten het blok van 30 minuten vallen
+  for (let i = 0; i < 11; i++) db.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').run('onvoldoende:' + idT, Date.now() - 3600000 - 60000 * i);
+  rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7005', hergebruik: false }, tkT);
+  check('11 oudere "onvoldoendes": nog toegestaan', rr.data.code !== 'te_veel_onvoldoende', rr.data);
+  db.prepare('DELETE FROM pogingen WHERE email = ?').run('onvoldoende:' + idT);
+  for (let i = 0; i < 12; i++) db.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').run('onvoldoende:' + idT, Date.now() - 3600000 - 60000 * i);
+  db.prepare('UPDATE tegoed SET saldo = saldo + 1 WHERE gebruiker_id = ?').run(idT);
+  const saldoDag = saldoT();
+  rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7005', hergebruik: false }, tkT);
+  check('12 in 24 uur → 429 met daglimiet, tegoed ongemoeid', rr.status === 429 && /maximum per dag/.test(rr.data.fout) && /over ongeveer 2[23] uur/.test(rr.data.fout) && saldoT() === saldoDag, rr.data);
+  db.prepare('DELETE FROM pogingen WHERE email = ?').run('onvoldoende:' + idT);
   [env.RESEND_API_KEY, env.EMAIL_VAN, env.EIGENAAR_EMAIL] = oudeMail;
 }
 
