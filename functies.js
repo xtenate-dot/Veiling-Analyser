@@ -181,6 +181,11 @@ async function startBatch() {
       ok++;
       if (rij) { rij.querySelector('.spinner').remove(); rij.querySelector('.bs').innerHTML = '<span class="pill pill-' + adviesInfo(k.advies).key + '">' + adviesInfo(k.advies).label + '</span>'; rij.querySelector('.bu').textContent = k.titel || url; }
     } catch (e) {
+      // Daglimiet bereikt: niets mislukt, deze en de volgende links zijn gewoon niet gestart
+      if (e.code === 'te_veel_onvoldoende') {
+        if (rij) { rij.querySelector('.spinner').remove(); rij.querySelector('.bs').textContent = 'Niet gestart'; }
+        toonFout('batch-err', e); gestopt = true; break;
+      }
       mis++; opRij++;
       if (rij) {
         rij.querySelector('.spinner').remove(); rij.querySelector('.bs').textContent = 'Mislukt'; rij.title = vriendelijkeFout(e);

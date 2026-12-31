@@ -71,6 +71,18 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
   await page.screenshot({ path: OUT + '/srv-account.png' });
   await page.evaluate(() => closeModal());
 
+  // Daglimiet "onvoldoende": meteen stoppen, niets als mislukt tonen
+  let verzoeken = 0;
+  await page.route('**/api/analyse', r => { if (r.request().method() !== 'POST') return r.fallback(); verzoeken++; r.fulfill({ status: 429, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ fout: 'Je kunt over ongeveer 5 uur weer analyseren.', code: 'te_veel_onvoldoende' }) }); });
+  await page.evaluate(() => openBatch());
+  await page.fill('#batch-links', 'https://www.testveiling.nl/kavel/95\nhttps://www.testveiling.nl/kavel/96\nhttps://www.testveiling.nl/kavel/97');
+  await page.click('#modal-actions .btn-primary');
+  await page.waitForFunction(() => !batchBezig, null, { timeout: 20000 });
+  const standen = await page.$$eval('#batch-lijst .bs', els => els.map(e => e.textContent));
+  check('Batch: daglimiet stopt na 1 verzoek, alles "Niet gestart"', verzoeken === 1 && standen.join() === 'Niet gestart,Niet gestart,Niet gestart' && /over ongeveer 5 uur/.test(await page.textContent('#batch-err')), verzoeken + ' ' + standen.join());
+  await page.unroute('**/api/analyse');
+  await page.evaluate(() => closeModal());
+
   // Gewonnen en verkocht
   await page.evaluate(() => { kavels[0].status = 'gewonnen'; kavels[0].gewonnen_op = Date.now(); switchTab('gewonnen'); legVerkoopVast(0); });
   await page.waitForTimeout(150); // venster zet eerst de cursor in het eerste veld

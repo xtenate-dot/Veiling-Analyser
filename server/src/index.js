@@ -1011,7 +1011,11 @@ async function analyse(request, env) {
   // Hooguit 5 analyses per dag zonder betrouwbaar advies (die krijgen hun tegoed terug, maar kosten ons wel AI-geld)
   const maxOnv = Number(env.MAX_ONVOLDOENDE_PER_DAG != null ? env.MAX_ONVOLDOENDE_PER_DAG : 5);
   const onv = await env.DB.prepare('SELECT COUNT(*) AS n FROM pogingen WHERE email = ? AND tijd > ?').bind('onvoldoende:' + g.id, Date.now() - 864e5).first();
-  if (onv && onv.n >= maxOnv) throw new Fout(429, 'te_veel_onvoldoende', 'Je hebt de afgelopen 24 uur ' + maxOnv + ' analyses gehad waarvoor geen betrouwbaar advies mogelijk was (die zijn niet van je tegoed afgegaan). Probeer het morgen opnieuw, of controleer of de link naar een kavel met een herkenbaar product wijst.');
+  if (onv && onv.n >= maxOnv) {
+    const tot = await vrijOm(env, 'onvoldoende:' + g.id, maxOnv, 864e5);
+    const uur = tot ? Math.max(1, Math.ceil((tot - Date.now()) / 36e5)) : null;
+    throw new Fout(429, 'te_veel_onvoldoende', 'Je hebt de afgelopen 24 uur ' + maxOnv + ' analyses gehad waarvoor geen betrouwbaar advies mogelijk was (die zijn niet van je tegoed afgegaan). ' + (uur ? 'Je kunt over ongeveer ' + uur + ' uur weer analyseren.' : 'Probeer het morgen opnieuw.') + ' Controleer intussen of de link naar een kavel met een herkenbaar product wijst.', wachtExtra(tot));
+  }
   // Gaat het bij veel klanten tegelijk mis (storing), dan alle analyses even stilleggen
   const storing = await env.DB.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = 'fout-analyse' AND tijd > ?").bind(Date.now() - 900000).first();
   if (storing && storing.n >= 15) throw new Fout(503, 'storing', 'Er is op dit moment een storing bij de analyses. We zijn ermee bezig; probeer het over een kwartier opnieuw. Je tegoed is niet gebruikt.');
