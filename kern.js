@@ -199,6 +199,7 @@
     var e = new Error((data && data.error) ? data.error.type + ': ' + data.error.message : 'HTTP ' + status);
     e.apiType = data && data.error ? data.error.type : 'http_' + status;
     e.status = status;
+    e.apiCode = data && data.error && data.error.details ? data.error.details.error_code : undefined;
     return e;
   }
   // Fout doordat web_search / web_fetch niet beschikbaar is
