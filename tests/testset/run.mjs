@@ -90,7 +90,7 @@ buiten: for (const naam of lijst) {
     const t0 = Date.now(); tel = nieuweTel();
     let rec = { id: p.id, categorie: p.categorie, invoer: p.invoer, model: MODELLEN[naam], mock: mock || undefined };
     try {
-      const res = await K.analyseer({ url: p.url || '', extra: p.url ? '' : p.invoer, hergebruik: false }, { anthropic, haalPagina: p.url ? haalPagina : undefined, modelPagina: MODELLEN.haiku, modelPrijzen: naam === 'auto' ? MODELLEN.haiku : MODELLEN[naam], modelEscalatie: naam === 'auto' ? MODELLEN.sonnet : null, cacheLees: null, cacheSchrijf: null, maxUsdPerAnalyse: MAX_USD_ANALYSE });
+      const res = await K.analyseer({ url: p.url || '', extra: p.url ? '' : p.invoer, hergebruik: false }, { anthropic, haalPagina: p.url ? haalPagina : undefined, rdw: p.url ? (k) => K.rdwOpzoeken(k, (u, o) => fetch(u, Object.assign({}, o, { signal: AbortSignal.timeout(6000) }))) : undefined, modelPagina: MODELLEN.haiku, modelPrijzen: naam === 'auto' ? MODELLEN.haiku : MODELLEN[naam], modelEscalatie: naam === 'auto' ? MODELLEN.sonnet : null, cacheLees: null, cacheSchrijf: null, maxUsdPerAnalyse: MAX_USD_ANALYSE });
       const pr = res.prijzen, b = pr.betrouwbaarheid, mp = pr.marktplaats;
       const gem = b.niveau === 'onvoldoende' ? null : mp.gemiddeld;
       const ref = p.referentie && p.referentie.verkoopprijs_eur;
