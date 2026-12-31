@@ -82,7 +82,8 @@ let n = 0; const t = async (naam, f) => { await f(); n++; console.log('ok -', na
     assert.strictEqual(bodies.length, 2);
     assert.strictEqual(res.prijzen.tweede_ronde, true);
     assert.strictEqual(res.prijzen.betrouwbaarheid.aantal_passend, 3);
-    assert.ok(/gekozen: tweede/.test(res.prijzen.tweede_ronde_info));
+    assert.ok(/tweede ronde: 3 passend; samen: \d+$/.test(res.prijzen.tweede_ronde_info), res.prijzen.tweede_ronde_info);
+    assert.strictEqual(res.prijzen.ruim, false);
     assert.ok(res.prijzen.zoeklog.some(z => z.ronde === 1) && res.prijzen.zoeklog.some(z => z.ronde === 2));
     assert.strictEqual(res.usd, res.boekhouding.usd);
   });
@@ -123,7 +124,7 @@ let n = 0; const t = async (naam, f) => { await f(); n++; console.log('ok -', na
   await t('tweede ronde die niet beter is: de eerste blijft gekozen en kosten tellen allebei', async () => {
     let calls = 0;
     const res = await K.analyseer({ extra: 'iPhone 13 128GB' }, basis(async () => { calls++; return antwoord(prijsJson(SLECHT), usage(1000, 500, 1), zoekBlokken(1)); }));
-    assert.strictEqual(calls, 2); assert.ok(/gekozen: eerste/.test(res.prijzen.tweede_ronde_info));
+    assert.strictEqual(calls, 2); assert.ok(/samen: \d+/.test(res.prijzen.tweede_ronde_info), res.prijzen.tweede_ronde_info);
     assert.ok(Math.abs(res.usd - 2 * kost(1000, 500, 1)) < 1e-9);
   });
 
