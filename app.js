@@ -632,7 +632,7 @@ function herberekenKosten(k) {
     return;
   }
   var m = kk.marge, pctExact = m / gem * 100, pct = Math.round(pctExact), advies = 'twijfel', roi;
-  if (m > 0 && pctExact >= doel * 100 - 1e-9) { advies = 'kopen'; roi = Math.min(93, 55 + pct); }
+  if (m > 0 && pctExact >= doel * 100 - 1e-9 && !(k.prijzen && k.prijzen.ruim && !k.controle)) { advies = 'kopen'; roi = Math.min(93, 55 + pct); }
   else if (m < -50 || pctExact < -10) { advies = 'skip'; roi = Math.max(8, 50 + pct / 2); }
   else { roi = Math.max(25, Math.min(68, 50 + pct / 2)); }
   // Prijs zonder één gevonden advertentie: dan geen hard koop- of skip-advies, wel de cijfers als verwachting

@@ -640,6 +640,33 @@ t('autosites: zoekpagina van AutoScout24 herkend en een link om zelf te kijken',
   assert.strictEqual(K.toetsEisen('Apple iPhone 13', K.matchEisen({ merk: 'Apple', model: 'iPhone 13', variant: '128GB' }, 'x', '')).past, false);
 }
 
+// ── Kernzoekterm, vergelijkbare uitvoeringen, winkels en Duitse advertenties ──
+{
+  assert.strictEqual(K.kernZoekterm('x', { merk: 'HP', model: 'ProBook 450 G10', variant: 'i5-1335U 16GB 512GB' }, ''), 'HP ProBook 450 G10');
+  assert.strictEqual(K.kernZoekterm('x', { merk: 'Terra', model: 'Mobile 1777T', variant: 'i7-11800H' }, ''), 'Terra Mobile 1777T');
+  assert.strictEqual(K.kernZoekterm('x', { merk: 'Apple', model: 'iPhone 13', variant: '128GB blauw' }, ''), 'Apple iPhone 13 128GB');
+  assert.strictEqual(K.kernZoekterm('x', { voertuig: true, merk: 'Volkswagen', model: 'Kever', bouwjaar: 1973 }, ''), 'Volkswagen Kever 1973');
+
+  const lap = { gevonden: true, merk: 'HP', model: 'ProBook 450 G10', variant: 'i5-1335U 16GB 512GB' };
+  const adv = (titel, prijs, extra) => Object.assign({ titel, prijs, platform: 'Marktplaats', url: 'https://www.marktplaats.nl/v/x/m' + prijs, soort: 'vraagprijs', bevestigd: true }, extra);
+  const ronde = (ads, gemiddeld) => ({ live: true, tweedehands: ads, marktplaats: { laag: 300, gemiddeld, hoog: 500 }, usd: 0.08 });
+  const naam = 'HP ProBook 450 G10';
+  // Exact te weinig, met 8GB/256GB erbij genoeg: vergelijkbare uitvoeringen, hooguit laag, nooit hoger dan de mediaan
+  let c = K.combineerRondes(ronde([adv('HP ProBook 450 G10 i5 16GB 512GB', 420)], 480), ronde([adv('HP ProBook 450 G10 i5 8GB 256GB', 340), adv('HP ProBook 450 G10 i5 8GB 512GB', 380), adv('HP ProBook 450 G10 i7 16GB', 600)], 480), lap, naam, '');
+  let b = K.berekenBetrouwbaarheid(c, lap, naam, '');
+  assert.strictEqual(c.ruim, true); assert.strictEqual(b.aantal_passend, 3); assert.strictEqual(b.niveau, 'laag'); assert.strictEqual(c.marktplaats.gemiddeld, 380); assert.strictEqual(c.usd, 0.16);
+  // Samen wel genoeg exacte: gewone uitkomst
+  c = K.combineerRondes(ronde([adv('HP ProBook 450 G10 i5 16GB 512GB', 420), adv('HP ProBook 450 G10 laptop', 400)], 410), ronde([adv('HP ProBook 450 G10 i5-1335U', 430), adv('HP ProBook 450 G10 laptop', 400)], 410), lap, naam, '');
+  assert.strictEqual(c.ruim, false); assert.strictEqual(c.tweedehands.length, 3);
+  // "16GB in plaats van 8GB" in de titel telt niet als treffer op 8GB
+  const acht = { gevonden: true, merk: 'HP', model: 'ProBook 440 G10', variant: 'i5-1335U 8GB 256GB' };
+  assert.strictEqual(K.toetsEisen('HP ProBook 440 G10 (i5, 16GB RAM, 256GB SSD; afwijkend: 16GB in plaats van 8GB)', K.matchEisen(acht, 'HP ProBook 440 G10', '')).past, false);
+  // Refurbished winkel en Mobile.de tellen niet mee
+  const p = { live: true, marktplaats: { gemiddeld: 400 }, tweedehands: [adv('HP ProBook 450 G10', 739, { platform: 'IT-Resale', url: 'https://www.it-resale.nl/x' }), adv('HP ProBook 450 G10', 700, { url: 'https://suchen.mobile.de/x', platform: 'Mobile.de' })] };
+  K.berekenBetrouwbaarheid(p, lap, naam, '');
+  assert.deepStrictEqual(p.tweedehands.map(a => a.afkeur), ['refurbished winkel', 'Duitse advertentie']);
+}
+
 console.log(n + ' tests ok');
 
 
