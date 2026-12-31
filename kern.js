@@ -633,8 +633,10 @@
     }
     var redenen = Object.keys(bet1.afgekeurd || {}).map(function (r) { return bet1.afgekeurd[r] + ' x ' + r; }).join(', ');
     var kern = kernZoekterm(product, pagina, extra), plek = extraPlatform(pagina, product);
+    var lot = matchEisen(pagina, product, extra).computer;
+    var weinigRam = lot && lot.ram.length && Math.max.apply(null, lot.ram) <= 8;
     var breder = '\n\nEen eerste zoekpoging vond minder dan drie passende advertenties.' + (redenen ? ' Afgekeurd waren: ' + redenen + '.' : '') +
-      ' Zoek nu één keer breder naar hetzelfde model in een vergelijkbare uitvoering (een ander geheugen of andere opslag mag; dit gaat vóór de regel dat opslag en variant exact gelijk moeten zijn). Gebruik als zoekopdracht "' + kern + (plek ? ' tweakers vraag en aanbod' : ' tweedehands te koop') + '"' + (plek ? ' en neem advertenties van Tweakers Vraag & Aanbod mee' : '') + '. Alleen losse exemplaren in de juiste staat; geen partijen, sets, onderdelen of veilingkavels.';
+      ' Zoek nu één keer breder naar hetzelfde model in een vergelijkbare uitvoering (een ander geheugen of andere opslag mag; dit gaat vóór de regel dat opslag en variant exact gelijk moeten zijn). Gebruik als zoekopdracht "' + kern + (weinigRam ? ' 16GB marktplaats' : plek ? ' tweakers vraag en aanbod' : ' tweedehands te koop') + '"' + (plek ? ' en neem advertenties van Tweakers Vraag & Aanbod mee' : '') + (weinigRam ? '. Advertenties met 16GB werkgeheugen tellen mee; zet het werkelijke geheugen in de titel' : '') + '. Alleen losse exemplaren in de juiste staat; geen partijen, sets, onderdelen of veilingkavels.';
     try {
       var tweede = await ronde(typeof deps.maxZoekBreed === 'number' ? deps.maxZoekBreed : 1, breder);
       return combineerRondes(eerste, tweede, pagina, product, extra);
@@ -669,8 +671,17 @@
       if (breed.bet.aantal_passend >= MIN_PASSEND) {
         keus = breed;
         // Voorzichtig: nooit hoger schatten dan de mediaan van wat er gevonden is
-        var mediaan = mediaanVan(keus.prijzen.tweedehands.filter(function (a) { return a.past !== false && a.prijs > 0; }).map(function (a) { return a.prijs; }));
-        if (mediaan && keus.prijzen.marktplaats.gemiddeld > mediaan) keus.prijzen.marktplaats.gemiddeld = Math.round(mediaan);
+        var lot = matchEisen(pagina, product, extra).computer, meer = [];
+        var bedragen = keus.prijzen.tweedehands.filter(function (a) { return a.past !== false && a.prijs > 0; }).map(function (a) {
+          var gb = meerGeheugen(a.titel, lot);
+          if (!gb) return a.prijs;
+          meer.push(gb);
+          return Math.max(0, a.prijs - RAM_AFTREK);
+        });
+        var mediaan = mediaanVan(bedragen), mp = keus.prijzen.marktplaats;
+        if (mediaan && (mp.gemiddeld > mediaan || !mp.gemiddeld)) mp.gemiddeld = Math.round(mediaan);
+        if (mp.laag > mp.gemiddeld) mp.laag = mp.gemiddeld;
+        if (meer.length) keus.prijzen.ram_correctie = { aftrek: RAM_AFTREK, advertenties: meer.length, totaal: bedragen.length, ref_gb: Math.min.apply(null, meer), kavel_gb: Math.max.apply(null, lot.ram) };
       }
     }
     var gekozen = keus.prijzen;
@@ -1044,6 +1055,15 @@
     });
     return uit;
   }
+  // Vaste aftrek op een referentieadvertentie met meer werkgeheugen dan het kavel (alleen bij vergelijkbare uitvoeringen)
+  var RAM_AFTREK = 25;
+  function zonderVergelijking(titel) { return String(titel || '').replace(/(in plaats van|i\.p\.v\.|ipv)\s+\d+\s*(gb|tb)/gi, ''); }
+  function meerGeheugen(titel, lot) {
+    var ram = computerSpecs(zonderVergelijking(titel)).ram;
+    if (!lot || !lot.ram.length || !ram.length) return 0;
+    var grens = Math.max.apply(null, lot.ram), laagste = Math.min.apply(null, ram);
+    return laagste > grens ? laagste : 0;
+  }
   function zonderSpecs(tekst) {
     return zonderAccent(tekst).replace(CPU_RE, ' ').replace(GPU_RE, ' ').replace(GB_RE, ' ').replace(RUIS_RE, ' ').replace(/\b(?:ssd|hdd|nvme)\b/g, ' ');
   }
@@ -1089,7 +1109,7 @@
       // Ruim (vergelijkbare uitvoeringen): geheugen, opslag en processortype mogen verschillen; processorklasse en videokaart niet
       var eisen = e.ruim ? Object.assign({}, e.computer, { code: [], ram: [], opslag: [] }) : e.computer;
       // De AI zet soms "16GB in plaats van 8GB" in de titel; de maat van het kavel mag dan niet als treffer tellen
-      var af = specAfwijking(titel.replace(/(in plaats van|i\.p\.v\.|ipv)\s+\d+\s*(gb|tb)/gi, ''), eisen); if (af) return { past: false, reden: af };
+      var af = specAfwijking(zonderVergelijking(titel), eisen); if (af) return { past: false, reden: af };
     }
     // Staat het typenummer van het kavel in de titel, dan zijn de maat-/vermogensgegevens en de marketinglijn geen reden tot afkeuring
     var codeKlopt = !!(e.codes && e.codes.length && e.codes.some(function (c) { return norm.indexOf(c) !== -1; }));
@@ -1572,6 +1592,8 @@
     }
     if (prijzen && prijzen.model_info && prijzen.model_info.uitgevoerd && prijzen.model_info.gekozen === prijzen.model_info.naar) waarschuwingen.push('Het eerste prijsonderzoek was onzeker. Daarom is met een grondiger AI-model opnieuw gezocht; deze uitkomst komt daarvan.');
     if (prijzen && prijzen.ruim && prijzen.betrouwbaarheid.niveau !== 'onvoldoende') waarschuwingen.push('Vergelijkbare uitvoeringen: er waren te weinig advertenties van exact deze uitvoering. Zie de prijs als grove richtlijn.');
+    var rc = prijzen && prijzen.ruim && prijzen.ram_correctie;
+    if (rc && prijzen.betrouwbaarheid.niveau !== 'onvoldoende') waarschuwingen.push('Referentieprijzen voor ' + rc.ref_gb + 'GB of meer: dit kavel heeft ' + rc.kavel_gb + 'GB. Bij ' + rc.advertenties + ' van de ' + rc.totaal + ' advertenties is € ' + rc.aftrek + ' afgetrokken.');
     var winkel = ((prijzen && prijzen.tweedehands) || []).filter(function (a) { return a.afkeur === 'refurbished winkel' && a.prijs > 0; }).map(function (a) { return a.prijs; });
     if (winkel.length) waarschuwingen.push('Refurbished winkels vragen vanaf € ' + Math.round(Math.min.apply(null, winkel)) + ' (met garantie). Dat is een bovengrens en telt niet mee.');
     var defectTekst = defectWaarschuwing(pagina, prijzen);
