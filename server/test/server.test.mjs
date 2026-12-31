@@ -35,14 +35,14 @@ function maakD1() {
 
 // ── Nepdiensten ──
 const aanroepen = [];
-let anthropicAntwoord = null, paginaHtml = '', stripeSub = null;
+let anthropicAntwoord = null, paginaHtml = '', stripeSub = null, anthropicStatus = null;
 globalThis.fetch = async (url, opt = {}) => {
   url = String(url);
   aanroepen.push({ url, opt });
   const body = opt.body ? (typeof opt.body === 'string' ? opt.body : '') : '';
   if (url.startsWith('https://api.anthropic.com/')) {
     const b = JSON.parse(body);
-    return new Response(JSON.stringify(anthropicAntwoord(b)), { status: 200, headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify(anthropicAntwoord(b)), { status: anthropicStatus || 200, headers: { 'content-type': 'application/json' } });
   }
   if (url.startsWith('https://api.stripe.com/v1/checkout/sessions')) return new Response(JSON.stringify({ id: 'cs_1', url: 'https://checkout.stripe.com/c/pay/cs_1' }), { status: 200 });
   if (url.startsWith('https://api.stripe.com/v1/billing_portal/sessions')) return new Response(JSON.stringify({ url: 'https://billing.stripe.com/p/1' }), { status: 200 });
@@ -714,6 +714,17 @@ check('Wachtmelding bevat resterende tijd (ruim 25 en hooguit 30 minuten) en noe
   check('Leeg API-tegoed: 503 met duidelijke tekst, tegoed klant ongemoeid', rr.status === 503 && /tijdelijk niet beschikbaar/.test(rr.data.fout) && saldoT() === saldoVoor, rr.data);
   check('Leeg API-tegoed: e-mail naar de eigenaar', mailsNa.length === mailsVoor + 1 && /API-tegoed/.test(JSON.parse(mailsNa.pop().opt.body).subject));
   check('Leeg API-tegoed telt niet mee voor de "even wachten"-beveiliging van de klant', db.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = ?").get('mislukt:' + idT).n === misluktVoor);
+  // Uitgavenlimiet bij Anthropic: zelfde afhandeling als een leeg tegoed
+  for (const [naam, status, fout] of [
+    ['maandlimiet (429)', 429, { type: 'rate_limit_error', message: 'You have reached your API usage limits: monthly.', details: { error_code: 'enforced_spend_limit_reached' } }],
+    ['eigen limiet (400)', 400, { type: 'invalid_request_error', message: 'You have reached your specified API usage limits. You will regain access next month.' }]
+  ]) {
+    anthropicStatus = status;
+    anthropicAntwoord = () => ({ type: 'error', error: fout });
+    rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7004', hergebruik: false }, tkT);
+    check('Uitgavenlimiet ' + naam + ': 503 api_tegoed, tegoed en beveiliging ongemoeid', rr.status === 503 && rr.data.code === 'api_tegoed' && saldoT() === saldoVoor && db.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = ?").get('mislukt:' + idT).n === misluktVoor, rr.data);
+    anthropicStatus = null;
+  }
   // Hooguit 5 analyses zonder advies per 24 uur
   anthropicAntwoord = hoofd;
   const nOnv = () => db.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = ?").get('onvoldoende:' + idT).n;

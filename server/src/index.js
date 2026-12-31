@@ -951,6 +951,8 @@ function anthropicVia(env, teller) {
 function apiTegoedFout(e) {
   if (!e) return false;
   const m = String(e.message || '');
+  // Een bereikte uitgavenlimiet komt als 429 (maandlimiet van Anthropic) of 400 (zelf ingestelde limiet): ook dat lost wachten niet op
+  if (e.apiCode === 'enforced_spend_limit_reached' || /reached your (specified )?API usage limits/i.test(m)) return true;
   return /credit balance|billing|purchase credits|insufficient/i.test(m) || e.status === 401 || e.status === 403 || e.apiType === 'authentication_error' || e.apiType === 'permission_error' || e.apiType === 'billing_error';
 }
 // Kosten van één analyse bewaren, met de tokens erbij (kolom tokens; werkt ook als die kolom nog niet bestaat)
@@ -1066,7 +1068,7 @@ async function analyse(request, env) {
     // Leeg API-tegoed of een ongeldige sleutel is niet de schuld van de klant: duidelijke melding, mail naar de eigenaar,
     // en het telt niet mee voor de "even wachten"-beveiliging van de klant
     if (apiTegoedFout(e)) {
-      await meldEigenaar(env, 'api-tegoed', 'API-tegoed leeg of sleutel ongeldig', 'Een analyse is mislukt omdat de Anthropic API een betalings- of sleutelfout gaf (' + String(e.message || '').slice(0, 300) + '). Vul het tegoed aan in de Anthropic Console (Plans & Billing) of controleer de sleutel (ANTHROPIC_API_KEY).');
+      await meldEigenaar(env, 'api-tegoed', 'API-tegoed leeg, uitgavenlimiet bereikt of sleutel ongeldig', 'Een analyse is mislukt omdat de Anthropic API een betalings- of sleutelfout gaf (' + String(e.message || '').slice(0, 300) + '). Vul het tegoed aan of verhoog de uitgavenlimiet in de Anthropic Console (Billing en Limits), of controleer de sleutel (ANTHROPIC_API_KEY).');
       throw new Fout(503, 'api_tegoed', 'De analyseservice is tijdelijk niet beschikbaar. De beheerder is op de hoogte gebracht. Je tegoed is niet gebruikt; probeer het later opnieuw.');
     }
     await env.DB.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').bind('mislukt:' + g.id, Date.now()).run();
