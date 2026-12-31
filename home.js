@@ -41,7 +41,7 @@ function juridischeLinks() {
 }
 
 function homeRij(k) {
-  var a = partijOnbetrouwbaar(k) ? { key: 'wacht', label: 'Controle nodig' } : adviesInfo(k.advies);
+  var a = partijOnbetrouwbaar(k) ? { key: 'wacht', label: 'Controle nodig' } : pilInfo(k);
   var idx = kavels.indexOf(k);
   var sl = sluitMs(k);
   var sub = [];

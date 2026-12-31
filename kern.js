@@ -956,16 +956,58 @@
     }
     return { past: true, reden: '', andere_motor: mist.length > 0 };
   }
+  // Computers: een advertentietitel noemt zelden alle specificaties. Het modelnummer blijft verplicht; processor, videokaart,
+  // werkgeheugen en opslag keuren alleen af als de titel iets ANDERS noemt. Schermmaat en generatie tellen niet mee.
+  var CPU_RE = /\b(?:(?:intel )?(?:core )?(i[3579])(?:[- ]?(\d{4,5}[a-z]{0,2}\d?))?|(?:intel )?(?:core )?ultra ?([579])(?:[- ]?(\d{3}[a-z]{1,2}))?|(?:amd )?ryzen ?([3579])(?: pro)?(?:[- ]?(\d{4}[a-z]{0,2}))?)\b/g;
+  var GPU_RE = /\b(?:nvidia |geforce |quadro |radeon )*(?:(?:rtx|gtx|mx) ?a?\d{3,4}(?: ?ti)?|quadro [tmpk]\d{3,4}|t(?:500|550|600|1000|1200|2000))\b/g;
+  var GB_RE = /\b(\d{1,4}) ?(gb|tb)\b/g;
+  var RUIS_RE = /\b\d{2}(?:[.,]\d)? ?(?:inch\b|")|\b\d{2}[.,]\d\b|\b\d{1,2} ?(?:th|e|de|st|nd|rd) ?gen(?:eratie)?\b|\bwindows ?1[01]\b|\bw1[01]\b|\b(?:lp)?ddr\d\b/g;
+  function computerSpecs(tekst) {
+    var t = zonderAccent(tekst), uit = { cpu: [], code: [], gpu: [], ram: [], opslag: [] };
+    t.replace(CPU_RE, function (m, i, ic, u, uc, r, rc) {
+      uit.cpu.push(i || (u ? 'ultra' + u : 'ryzen' + r));
+      if (ic || uc || rc) uit.code.push(ic || uc || rc);
+      return m;
+    });
+    t = t.replace(CPU_RE, ' ');
+    t.replace(GPU_RE, function (m) { var g = m.match(/(a?\d{3,4})(?: ?ti)?$|([tmpk]\d{3,4})$/); if (g) uit.gpu.push((g[1] || g[2])); return m; });
+    t = t.replace(GPU_RE, ' ');
+    var paar = t.match(/\b(4|8|16|32|64) ?\/ ?(128|256|512|1000|1024)\b/);
+    if (paar) { uit.ram.push(Number(paar[1])); uit.opslag.push(Number(paar[2])); }
+    t.replace(GB_RE, function (m, n, e) {
+      var gb = Number(n) * (e === 'tb' ? 1000 : 1);
+      if (gb >= 100) uit.opslag.push(gb >= 1000 ? Math.round(gb / 1000) * 1000 : gb); else uit.ram.push(gb);
+      return m;
+    });
+    return uit;
+  }
+  function zonderSpecs(tekst) {
+    return zonderAccent(tekst).replace(CPU_RE, ' ').replace(GPU_RE, ' ').replace(GB_RE, ' ').replace(RUIS_RE, ' ').replace(/\b(?:ssd|hdd|nvme)\b/g, ' ');
+  }
+  // Noemt de titel een andere specificatie dan het kavel? Geeft de reden, of null
+  function specAfwijking(titel, k) {
+    var t = computerSpecs(titel);
+    var soorten = [['cpu', 'andere processor'], ['code', 'ander processortype'], ['gpu', 'andere videokaart'], ['ram', 'ander werkgeheugen'], ['opslag', 'andere opslag']];
+    for (var s = 0; s < soorten.length; s++) {
+      var a = t[soorten[s][0]], b = k[soorten[s][0]];
+      if (a.length && b.length && !a.some(function (x) { return b.indexOf(x) !== -1; })) return soorten[s][1] + ': de titel noemt ' + a.join(' en ') + ', het kavel ' + b.join(' en ');
+    }
+    return null;
+  }
   function matchEisen(pagina, product, extra) {
     if (pagina && pagina.voertuig) return voertuigEisen(pagina, product, extra);
     var paginaVelden = !!(pagina && (pagina.merk || pagina.model || pagina.variant));
     // Heeft de kavelpagina geen merk, model of uitvoering opgeleverd, dan toetsen we op de productnaam (titel of zoekterm)
     var bron = extra || !paginaVelden ? { merk: '', model: product || extra || '', variant: '' } : { merk: pagina.merk, model: pagina.model, variant: pagina.variant };
     var tekst = [bron.model, bron.variant].filter(Boolean).join(' ');
-    var w = woorden(tekst);
+    // Een pc of laptop met een Intel- of AMD-processor: specificaties apart toetsen (zie computerSpecs)
+    var specs = computerSpecs(tekst);
+    var computer = specs.cpu.length ? specs : null;
+    var w = woorden(computer ? zonderSpecs(tekst) : tekst);
     var merk = alfaNum(bron.merk);
     var jaar = jaarVan(tekst);
     return {
+      computer: computer,
       merk: merk.length >= 2 ? merk : null,
       nummers: w.filter(function (x) { return /\d/.test(x) && x.length >= 2 && !(jaar && Number(x) === jaar); }),
       codes: w.filter(function (x) { return isTypecode(x) && !(jaar && Number(x) === jaar); }),
@@ -978,7 +1020,9 @@
   // { past: true | false | null (niet te toetsen), reden }
   function toetsEisen(titel, e) {
     if (!e.merk && !identNummers(e).length && !e.varianten.length && !e.jaar) return { past: null, reden: '' };
-    var norm = alfaNum(titel), w = woorden(titel);
+    // Bij een computer ook de titel zonder specificaties vergelijken ("Core Ultra 5" is geen uitvoering "Ultra")
+    var norm = alfaNum(titel), w = woorden(e.computer ? zonderSpecs(titel) : titel);
+    if (e.computer) { var af = specAfwijking(titel, e.computer); if (af) return { past: false, reden: af }; }
     // Staat het typenummer van het kavel in de titel, dan zijn de maat-/vermogensgegevens en de marketinglijn geen reden tot afkeuring
     var codeKlopt = !!(e.codes && e.codes.length && e.codes.some(function (c) { return norm.indexOf(c) !== -1; }));
     // Veel titels laten het merk weg ("iPhone 13" zonder "Apple"); het merk eisen we dus alleen als er geen typenummer is om op te toetsen

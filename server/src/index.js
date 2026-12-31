@@ -1085,7 +1085,8 @@ async function analyse(request, env) {
   const onvoldoende = !!(res.prijzen && res.prijzen.betrouwbaarheid && res.prijzen.betrouwbaarheid.niveau === 'onvoldoende');
   let nieuwSaldo, gebruiktNu;
   if (onvoldoende) {
-    await env.DB.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').bind('onvoldoende:' + g.id, Date.now() + Math.random()).run();
+    // Kwam de waardering uit de cache (zelfde product eerder opgezocht), dan kostte die bijna niets: niet meetellen voor de daglimiet
+    if (!(res.prijzen && res.prijzen.hergebruikt)) await env.DB.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').bind('onvoldoende:' + g.id, Date.now() + Math.random()).run();
     if (uitTegoedNu) await tegoedErbij(env, g.id, 1);
     if (reservering) await env.DB.prepare('DELETE FROM verbruik WHERE id = ?').bind(reservering).run();
     await bewaarVerbruik(env, 0, Math.max(teller.usd, res.usd || 0), null, teller.tokens, false);

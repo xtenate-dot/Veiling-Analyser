@@ -695,6 +695,14 @@ check('Wachtmelding bevat resterende tijd (ruim 25 en hooguit 30 minuten) en noe
   let rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7001', hergebruik: false }, tkT);
   check('Onvoldoende uitkomst: 200 met geen advies, tegoed niet afgeschreven', rr.status === 200 && rr.data.prijzen.betrouwbaarheid.niveau === 'onvoldoende' && rr.data.tegoed_terug === true && saldoT() === voorSaldo && rr.data.verbruik.tegoed === voorSaldo, rr.data.verbruik);
   check('Onvoldoende uitkomst: melding aan de klant, geen verbruik op naam, AI-kosten wel in het dagbudget', rr.data.waarschuwingen.some(w => /niet van je tegoed afgegaan/.test(w)) && verbT() === 0 && db.prepare('SELECT COALESCE(SUM(usd),0) AS u FROM verbruik WHERE gebruiker_id = 0').get().u > dagV);
+  // Zelfde product uit de cache: weer onvoldoende, maar dat kost bijna niets en telt niet mee voor de daglimiet
+  const tellerOnv = () => db.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = ?").get('onvoldoende:' + idT).n;
+  db.prepare('DELETE FROM prijscache').run();
+  await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7001' }, tkT);
+  const voorCache = tellerOnv(), saldoCache = saldoT();
+  rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7001' }, tkT);
+  check('Onvoldoende uit de cache telt niet mee voor de daglimiet', rr.status === 200 && rr.data.prijzen.hergebruikt === true && rr.data.tegoed_terug === true && tellerOnv() === voorCache && saldoT() === saldoCache && verbT() === 0, [rr.data.prijzen && rr.data.prijzen.hergebruikt, voorCache, tellerOnv()]);
+  db.prepare('DELETE FROM prijscache').run();
   // Een voldoende betrouwbare analyse telt wel, ook als het advies "niet kopen" is
   anthropicAntwoord = hoofd;
   rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7002', hergebruik: false }, tkT);

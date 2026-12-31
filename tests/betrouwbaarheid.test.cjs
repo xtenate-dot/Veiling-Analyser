@@ -621,6 +621,25 @@ t('autosites: zoekpagina van AutoScout24 herkend en een link om zelf te kijken',
   assert.strictEqual(K.linkSoort('https://www.autoscout24.nl/lst/volkswagen/kever'), 'zoekpagina');
   assert.ok(K.marktplaatsLinks('VW Kever').autoscout.includes('autoscout24.nl'));
 });
+// ── Computers: ontbrekende specificaties zijn geen afkeurreden, andere specificaties wel ──
+{
+  const lap = { merk: 'HP', model: 'ProBook 450 G10', variant: 'i5-1335U 16GB 512GB SSD 15,6 inch' };
+  const past = (titel, pagina) => K.toetsEisen(titel, K.matchEisen(pagina || lap, 'x', '')).past;
+  for (const t of ['HP ProBook 450 G10 - Intel Core i5-1335U - 16GB - 512GB SSD', 'Hp probook 450 g10 laptop', 'HP ProBook 450 G10 i5 16/512', 'HP ProBook 450 G10 13e gen 15.6 inch W11'])
+    assert.strictEqual(past(t), true, 'passend: ' + t);
+  for (const t of ['HP ProBook 450 G9 i5 16GB 512GB', 'HP ProBook 440 G10 i5 16GB', 'HP ProBook G10 i5 16GB', 'HP ProBook 450 G10 i7 16GB 512GB', 'HP ProBook 450 G10 i5-1235U', 'HP ProBook 450 G10 i5 8GB 512GB', 'HP ProBook 450 G10 i5 16GB 256GB', 'HP ProBook 450 G10 8/256'])
+    assert.strictEqual(past(t), false, 'afgekeurd: ' + t);
+  const ultra = { merk: 'HP', model: 'ProBook 460 G11', variant: 'Intel Core Ultra 5 125U, 16GB, 512GB' };
+  assert.strictEqual(past('HP ProBook 460 G11 16 inch', ultra), true);
+  assert.strictEqual(past('HP ProBook 460 G11 Core Ultra 5 125U', ultra), true);
+  assert.strictEqual(past('HP ProBook 460 G11 Core Ultra 7 155H', ultra), false);
+  const game = { merk: 'Terra', model: 'Mobile 1777T', variant: 'i7-11800H 16GB 1TB RTX 3050 4GB 17.3 inch' };
+  assert.strictEqual(past('Terra Mobile 1777T i7 RTX 3050 1TB', game), true);
+  assert.strictEqual(past('Terra Mobile 1777T i7 RTX 3060', game), false);
+  // Niet-computers blijven streng: opslag van een telefoon moet in de titel staan
+  assert.strictEqual(K.toetsEisen('Apple iPhone 13', K.matchEisen({ merk: 'Apple', model: 'iPhone 13', variant: '128GB' }, 'x', '')).past, false);
+}
+
 console.log(n + ' tests ok');
 
 
