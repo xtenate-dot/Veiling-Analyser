@@ -28,7 +28,7 @@ function bundels(env) {
     b60: { naam: '35 analyses', analyses: 35, prijs: env.STRIPE_PRICE_BUNDEL_60 }
   };
 }
-const WELKOM = env => Number(env.WELKOM_TEGOED != null ? env.WELKOM_TEGOED : 10);
+const WELKOM = env => Number(env.WELKOM_TEGOED != null ? env.WELKOM_TEGOED : 5);
 function planVanPrijs(env, prijsId) {
   const p = plannen(env);
   for (const k of Object.keys(p)) if (p[k].prijs && p[k].prijs === prijsId) return k;
@@ -1011,7 +1011,16 @@ async function analyse(request, env) {
   // Hooguit 5 analyses zonder betrouwbaar advies binnen 30 minuten (die krijgen hun tegoed terug, maar kosten ons wel AI-geld).
   // Daarna even wachten; de eigenaar krijgt een e-mail. Het dagbudget blijft de bovengrens voor de totale kosten.
   const onvVenster = Number(env.ONVOLDOENDE_BLOK_MIN || 30) * 60000;
-  const maxOnv = Number(env.MAX_ONVOLDOENDE_PER_DAG != null ? env.MAX_ONVOLDOENDE_PER_DAG : 5);
+  // Harde grens per 24 uur, zodat één account nooit het hele dagbudget kan opmaken
+  const maxOnvDag = Number(env.MAX_ONVOLDOENDE_PER_DAG != null ? env.MAX_ONVOLDOENDE_PER_DAG : 12);
+  const onvDag = await env.DB.prepare('SELECT COUNT(*) AS n FROM pogingen WHERE email = ? AND tijd > ?').bind('onvoldoende:' + g.id, Date.now() - 864e5).first();
+  if (onvDag && onvDag.n >= maxOnvDag) {
+    const tot = await vrijOm(env, 'onvoldoende:' + g.id, maxOnvDag, 864e5);
+    const uur = tot ? Math.max(1, Math.ceil((tot - Date.now()) / 36e5)) : 24;
+    await meldEigenaar(env, 'onvoldoende-dag:' + g.id, 'Daglimiet bereikt bij een klant', g.email + ' had ' + maxOnvDag + ' analyses zonder betrouwbaar advies in 24 uur en moet ongeveer ' + uur + ' uur wachten.\nLaatst geprobeerd: ' + (url || extra || '(alleen foto\'s)').slice(0, 300));
+    throw new Fout(429, 'te_veel_onvoldoende', 'Je hebt de afgelopen 24 uur ' + maxOnvDag + ' analyses gehad waarvoor geen betrouwbaar advies mogelijk was (die zijn niet van je tegoed afgegaan). Dat is het maximum per dag. Je kunt over ongeveer ' + uur + ' uur weer analyseren.', wachtExtra(tot));
+  }
+  const maxOnv = Number(env.MAX_ONVOLDOENDE_PER_BLOK != null ? env.MAX_ONVOLDOENDE_PER_BLOK : 5);
   const onv = await env.DB.prepare('SELECT COUNT(*) AS n FROM pogingen WHERE email = ? AND tijd > ?').bind('onvoldoende:' + g.id, Date.now() - onvVenster).first();
   if (onv && onv.n >= maxOnv) {
     const tot = await vrijOm(env, 'onvoldoende:' + g.id, maxOnv, onvVenster);
@@ -1407,7 +1416,7 @@ Informatie:
 - Kavel analyseren: plak de link van het kavel, vul eventueel je eigen bod in, start de analyse. De app leest de kavelpagina, zoekt live vergelijkbare advertenties (Marktplaats, 2dehands, eBay) en de nieuwprijs, en rekent kosten, marge en maximaal bod uit. Foto's, een productnaam of opmerking toevoegen kan ook. Meerdere links tegelijk kan.
 - Waardecheck (plusknop of “Kavel analyseren”, dan bovenaan Waardecheck): waarde van je eigen spullen met hooguit 4 foto's, merk en type en de staat. Een foto van het typeplaatje helpt. Telt als één analyse. Daarna kun je “Bereken maximaal veilingbod” kiezen; dat kost geen extra analyse.
 - Aanrader: verwachte marge minstens de gewenste marge (standaard 20%, instelbaar onder Veilinghuizen). Twijfel: positieve maar kleinere marge, rond break-even (verlies tot € 50 en hooguit 10%), of geen bod ingevuld. Skip: meer verlies dan dat. Onvoldoende: te weinig betrouwbare vergelijkingen; de app geeft dan geen prijs.
-- Een uitkomst Onvoldoende gaat niet van je tegoed af, hooguit 5 keer binnen 30 minuten; daarna even wachten (hooguit 30 minuten). Een mislukte analyse telt niet. Ander bod doorrekenen (Bod wijzigen) kost geen analyse.
+- Een uitkomst Onvoldoende gaat niet van je tegoed af, hooguit 5 keer binnen 30 minuten; daarna even wachten (hooguit 30 minuten), en hooguit 12 keer per 24 uur. Een mislukte analyse telt niet. Ander bod doorrekenen (Bod wijzigen) kost geen analyse.
 - Veilingkosten (opgeld) leest de app van de kavelpagina; aanpassen per kavel met Kosten aanpassen, standaardwaarden onder Veilinghuizen.
 - Zelf prijzen controleren: open de kavel via Details, onder Prijzen controleren.
 - Partij met meerdere stuks: onder Prijzen controleren het vinkje “meerdere stuks”.

@@ -38,7 +38,7 @@ APP_URL = "https://veilinganalyser.nl/app"
 # Welke websites de server mogen aanroepen (komma-gescheiden)
 APP_ORIGIN = "https://veilinganalyser.nl,https://www.veilinganalyser.nl,https://veiling-analyser.xtenate.workers.dev"
 # Welkomstbundel: eenmalig bij een nieuw account, verloopt niet
-WELKOM_TEGOED = "10"
+WELKOM_TEGOED = "5"
 # Analyses per kalendermaand per abonnement (gratis: geen maandtegoed, alleen de welkomstbundel)
 LIMIET_GRATIS = "0"
 LIMIET_AF_EN_TOE = "20"
