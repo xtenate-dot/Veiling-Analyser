@@ -434,6 +434,9 @@
     "datum": null,
     "opmerking": "Totale aankoopkosten ongeveer €28 incl. opgeld en btw (veilingkavel); verkocht voor €70."
    }
-  }
+  },
+  {"id": "T41", "categorie": "elektronica (kavellink)", "invoer": "HNVI K081: HP ProBook 440 G10", "url": "https://www.hnvi.nl/veiling-kavel/laptop-hp-probook-440-g10-werkgeheugen-8gb-13th-gen-intel-core-i5-1335u-processor-opslag-256-gb-14-inch/199416", "verwacht_merk": "HP", "verwacht_model": "ProBook 440 G10", "referentie": {"verkoopprijs_eur": null, "soort": null, "bron": null, "datum": null, "opmerking": null}},
+  {"id": "T42", "categorie": "elektronica (kavellink)", "invoer": "HNVI K082: HP ProBook 450 G10", "url": "https://www.hnvi.nl/veiling-kavel/laptop-hp-probook-450-g10-werkgeheugen-16gb-13th-gen-intel-core-i5-1335u-processor-opslag-512-gb-15-6-inch/199417", "verwacht_merk": "HP", "verwacht_model": "ProBook 450 G10", "referentie": {"verkoopprijs_eur": null, "soort": null, "bron": null, "datum": null, "opmerking": null}},
+  {"id": "T43", "categorie": "elektronica (kavellink)", "invoer": "HNVI K083: HP ProBook 450 G9", "url": "https://www.hnvi.nl/veiling-kavel/laptop-hp-probook-450-g9-werkgeheugen-16gb-12th-gen-intel-core-i5-1235u-processor-opslag-512-gb-15-6-inch/199418", "verwacht_merk": "HP", "verwacht_model": "ProBook 450 G9", "referentie": {"verkoopprijs_eur": null, "soort": null, "bron": null, "datum": null, "opmerking": null}}
  ]
 }

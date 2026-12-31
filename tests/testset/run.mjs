@@ -48,6 +48,14 @@ const regels = bestand + 'l'; // .jsonl: elk resultaat direct bewaard, ook als d
 
 // Tellers per analyse: echte verzoeken, zoekopdrachten, tokens en pogingen na een fout
 let tel;
+// Producten met een kavellink: de pagina net als de server zelf ophalen
+async function haalPagina(url) {
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'Mozilla/5.0 (compatible; VeilingAnalyser/1.0)', 'Accept': 'text/html', 'Accept-Language': 'nl-NL,nl;q=0.9' } });
+    if (!r.ok || !/html/i.test(r.headers.get('content-type') || '')) return null;
+    return K.htmlNaarTekst(await r.text(), url, 24000);
+  } catch (e) { return null; }
+}
 const nieuweTel = () => ({ verzoeken: 0, zoekopdrachten: 0, fetches: 0, invoer: 0, uitvoer: 0, herhalingen: 0, usd: 0 });
 async function anthropic(body) {
   if (mock) {
@@ -82,7 +90,7 @@ buiten: for (const naam of lijst) {
     const t0 = Date.now(); tel = nieuweTel();
     let rec = { id: p.id, categorie: p.categorie, invoer: p.invoer, model: MODELLEN[naam], mock: mock || undefined };
     try {
-      const res = await K.analyseer({ url: '', extra: p.invoer, hergebruik: false }, { anthropic, modelPagina: MODELLEN.haiku, modelPrijzen: naam === 'auto' ? MODELLEN.haiku : MODELLEN[naam], modelEscalatie: naam === 'auto' ? MODELLEN.sonnet : null, cacheLees: null, cacheSchrijf: null, maxUsdPerAnalyse: MAX_USD_ANALYSE });
+      const res = await K.analyseer({ url: p.url || '', extra: p.url ? '' : p.invoer, hergebruik: false }, { anthropic, haalPagina: p.url ? haalPagina : undefined, modelPagina: MODELLEN.haiku, modelPrijzen: naam === 'auto' ? MODELLEN.haiku : MODELLEN[naam], modelEscalatie: naam === 'auto' ? MODELLEN.sonnet : null, cacheLees: null, cacheSchrijf: null, maxUsdPerAnalyse: MAX_USD_ANALYSE });
       const pr = res.prijzen, b = pr.betrouwbaarheid, mp = pr.marktplaats;
       const gem = b.niveau === 'onvoldoende' ? null : mp.gemiddeld;
       const ref = p.referentie && p.referentie.verkoopprijs_eur;
