@@ -268,9 +268,9 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   // Wachttimer bij een melding van de server
   await page.evaluate(() => { var e = new Error('Er gingen net een paar analyses mis. Probeer het over ongeveer 2 minuten opnieuw.'); e.serverFout = true; e.wachtTot = Date.now() + 90000; toonFout('analyse-err', e); });
   const timerTxt = await page.textContent('#analyse-err');
-  check('Wachttimer toont resterende tijd', /Je kunt over 1:\d\d weer analyseren/.test(timerTxt), timerTxt);
+  check('Wachttimer toont resterende tijd', /Je kunt over 1 min \d\d sec weer analyseren/.test(timerTxt), timerTxt);
   await page.waitForTimeout(1300);
-  check('Wachttimer telt af', /Je kunt over 1:[0-2]\d weer analyseren/.test(await page.textContent('#analyse-err')));
+  check('Wachttimer telt af', /Je kunt over 1 min [0-2]\d sec weer analyseren/.test(await page.textContent('#analyse-err')));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => { toonAnalyseResultaat(kavels.find(k => k.url.indexOf('testveiling') !== -1)); });
   const breed = await page.evaluate(() => document.documentElement.scrollWidth);

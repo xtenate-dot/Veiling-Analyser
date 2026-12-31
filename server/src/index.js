@@ -1008,13 +1008,16 @@ async function analyse(request, env) {
     const min = tot ? Math.max(1, Math.ceil((tot - Date.now()) / 60000)) : null;
     throw new Fout(429, 'even_wachten', 'Er gingen net een paar analyses mis' + (min ? '. Probeer het over ongeveer ' + min + (min === 1 ? ' minuut' : ' minuten') + ' opnieuw' : '. Probeer het later opnieuw') + '. Je tegoed is niet gebruikt. Lukt het daarna nog niet, mail ons dan via info@veilinganalyser.nl.', wachtExtra(tot));
   }
-  // Hooguit 5 analyses per dag zonder betrouwbaar advies (die krijgen hun tegoed terug, maar kosten ons wel AI-geld)
+  // Hooguit 5 analyses zonder betrouwbaar advies binnen 30 minuten (die krijgen hun tegoed terug, maar kosten ons wel AI-geld).
+  // Daarna even wachten; de eigenaar krijgt een e-mail. Het dagbudget blijft de bovengrens voor de totale kosten.
+  const onvVenster = Number(env.ONVOLDOENDE_BLOK_MIN || 30) * 60000;
   const maxOnv = Number(env.MAX_ONVOLDOENDE_PER_DAG != null ? env.MAX_ONVOLDOENDE_PER_DAG : 5);
-  const onv = await env.DB.prepare('SELECT COUNT(*) AS n FROM pogingen WHERE email = ? AND tijd > ?').bind('onvoldoende:' + g.id, Date.now() - 864e5).first();
+  const onv = await env.DB.prepare('SELECT COUNT(*) AS n FROM pogingen WHERE email = ? AND tijd > ?').bind('onvoldoende:' + g.id, Date.now() - onvVenster).first();
   if (onv && onv.n >= maxOnv) {
-    const tot = await vrijOm(env, 'onvoldoende:' + g.id, maxOnv, 864e5);
-    const uur = tot ? Math.max(1, Math.ceil((tot - Date.now()) / 36e5)) : null;
-    throw new Fout(429, 'te_veel_onvoldoende', 'Je hebt de afgelopen 24 uur ' + maxOnv + ' analyses gehad waarvoor geen betrouwbaar advies mogelijk was (die zijn niet van je tegoed afgegaan). ' + (uur ? 'Je kunt over ongeveer ' + uur + ' uur weer analyseren.' : 'Probeer het morgen opnieuw.') + ' Controleer intussen of de link naar een kavel met een herkenbaar product wijst.', wachtExtra(tot));
+    const tot = await vrijOm(env, 'onvoldoende:' + g.id, maxOnv, onvVenster);
+    const min = tot ? Math.max(1, Math.ceil((tot - Date.now()) / 60000)) : Math.round(onvVenster / 60000);
+    await meldEigenaar(env, 'onvoldoende:' + g.id, 'Analyses tijdelijk geblokkeerd bij een klant', g.email + ' had ' + maxOnv + ' analyses zonder betrouwbaar advies binnen ' + Math.round(onvVenster / 60000) + ' minuten en moet ongeveer ' + min + ' min wachten.\nLaatst geprobeerd: ' + (url || extra || '(alleen foto\'s)').slice(0, 300) + '\nPer klant krijg je hierover hooguit één e-mail per 6 uur.');
+    throw new Fout(429, 'te_veel_onvoldoende', 'Je had net ' + maxOnv + ' analyses waarvoor geen betrouwbaar advies mogelijk was (die zijn niet van je tegoed afgegaan). Je kunt over ongeveer ' + min + (min === 1 ? ' minuut' : ' minuten') + ' weer analyseren. Controleer intussen of de link naar een kavel met een herkenbaar product wijst.', wachtExtra(tot));
   }
   // Gaat het bij veel klanten tegelijk mis (storing), dan alle analyses even stilleggen
   const storing = await env.DB.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = 'fout-analyse' AND tijd > ?").bind(Date.now() - 900000).first();
@@ -1404,7 +1407,7 @@ Informatie:
 - Kavel analyseren: plak de link van het kavel, vul eventueel je eigen bod in, start de analyse. De app leest de kavelpagina, zoekt live vergelijkbare advertenties (Marktplaats, 2dehands, eBay) en de nieuwprijs, en rekent kosten, marge en maximaal bod uit. Foto's, een productnaam of opmerking toevoegen kan ook. Meerdere links tegelijk kan.
 - Waardecheck (plusknop of “Kavel analyseren”, dan bovenaan Waardecheck): waarde van je eigen spullen met hooguit 4 foto's, merk en type en de staat. Een foto van het typeplaatje helpt. Telt als één analyse. Daarna kun je “Bereken maximaal veilingbod” kiezen; dat kost geen extra analyse.
 - Aanrader: verwachte marge minstens de gewenste marge (standaard 20%, instelbaar onder Veilinghuizen). Twijfel: positieve maar kleinere marge, rond break-even (verlies tot € 50 en hooguit 10%), of geen bod ingevuld. Skip: meer verlies dan dat. Onvoldoende: te weinig betrouwbare vergelijkingen; de app geeft dan geen prijs.
-- Een uitkomst Onvoldoende gaat niet van je tegoed af, hooguit 5 keer per 24 uur; daarna even wachten. Een mislukte analyse telt niet. Ander bod doorrekenen (Bod wijzigen) kost geen analyse.
+- Een uitkomst Onvoldoende gaat niet van je tegoed af, hooguit 5 keer binnen 30 minuten; daarna even wachten (hooguit 30 minuten). Een mislukte analyse telt niet. Ander bod doorrekenen (Bod wijzigen) kost geen analyse.
 - Veilingkosten (opgeld) leest de app van de kavelpagina; aanpassen per kavel met Kosten aanpassen, standaardwaarden onder Veilinghuizen.
 - Zelf prijzen controleren: open de kavel via Details, onder Prijzen controleren.
 - Partij met meerdere stuks: onder Prijzen controleren het vinkje “meerdere stuks”.
