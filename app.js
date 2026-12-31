@@ -575,6 +575,33 @@ function verkoopprijsVan(k) {
   return (typeof g === 'number' && isFinite(g) && g > 0) ? g : null;
 }
 
+// Te weinig bewijs voor een advies: toon dan wel wat er echt gevonden is, duidelijk als onbetrouwbaar gemarkeerd.
+// Alleen passende advertenties met een bevestigde link tellen; een schatting van het AI-model komt hier nooit in.
+// Er volgt nooit een maximaal bod of koopadvies uit.
+function richtprijsVan(k) {
+  var p = k && k.prijzen;
+  if (!p || p.live === false || !waarderingOnvoldoende(k)) return null;
+  var ads = (p.tweedehands || []).filter(function (a) {
+    return a && a.prijs > 0 && a.past !== false && !a.uitgesloten && a.bevestigd && a.url && (!a.valuta || a.valuta === 'EUR');
+  });
+  if (ads.length) {
+    var pr = ads.map(function (a) { return a.prijs; });
+    return { aantal: ads.length, laag: Math.min.apply(null, pr), hoog: Math.max.apply(null, pr) };
+  }
+  // De catalogusprijs van een (oud) voertuig zegt niets over de waarde nu
+  if (!p.voertuig && p.nieuwprijs > 0 && p.nieuwprijs_bevestigd) return { aantal: 0, nieuw: p.nieuwprijs };
+  return null;
+}
+function richtprijsHtml(k) {
+  var r = richtprijsVan(k);
+  if (!r) return '';
+  var t = r.aantal
+    ? '<b>Richtprijs (niet betrouwbaar): ' + fmt(r.laag) + (r.hoog > r.laag ? ' tot ' + fmt(r.hoog) : '') + '</b><br>Gebaseerd op ' + r.aantal + (r.aantal === 1 ? ' passende advertentie' : ' passende advertenties') +
+      ' met een controleerbare link. Dat is niet genoeg voor een advies, dus er volgt geen maximaal bod. Vraagprijzen liggen meestal hoger dan wat er echt betaald wordt.'
+    : '<b>Geen bruikbare tweedehands advertenties gevonden.</b><br>Nieuw kost dit ' + fmt(r.nieuw) + '; tweedehands ligt daar doorgaans onder. Dit is geen schatting van de verkoopprijs.';
+  return '<div class="note richtprijs" style="margin:12px 0 0">' + ic('info') + '<span>' + t + '</span></div>';
+}
+
 // Live gezocht, maar geen enkele advertentie of verkocht item gevonden en laag vertrouwen: dan is de prijs een schatting
 function prijsZonderBewijs(k) {
   var p = k && k.prijzen;
@@ -1838,6 +1865,7 @@ function toonAnalyseResultaat(d, behoudScroll) {
     if (eb && onvBew) h += '<div class="ps"><div class="ps-l">eBay</div><div class="ps-v">–</div><div class="ps-s">Bewijsmateriaal onvoldoende</div></div>';
     else if (eb) h += '<div class="ps"><div class="ps-l">eBay</div><div class="ps-v">' + fmt(eb.gemiddeld) + '</div><div class="ps-s">' + (eb.laag ? fmt(eb.laag) + ' tot ' + fmt(eb.hoog) : '') + '</div></div>';
     h += '</div>';
+    h += richtprijsHtml(d);
     if (pr.toelichting && !onvBew) h += '<div class="tip">' + esc(pr.toelichting) + '</div>';
     if (pr.voertuig) h += '<div class="note" style="margin:12px 0 0">' + ic('info') + '<span>Een autobedrijf vraagt meer omdat het garantie, aflevering en onderhoud meelevert. Verkoop je zelf aan een particulier, dan krijg je meestal 8 tot 15% minder dan de vraagprijs bij een autobedrijf. Verkoop je aan een handelaar of als inruil, dan nog minder. Het advies rekent met de verkoop aan een particulier.</span></div>';
     h += '<div class="help" style="margin-top:10px"><a href="https://veilinganalyser.nl/hoe-we-rekenen" target="_blank" rel="noopener">Zo rekent de app: wat wel en niet is meegerekend</a></div>';
