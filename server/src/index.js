@@ -1008,13 +1008,16 @@ async function analyse(request, env) {
     const min = tot ? Math.max(1, Math.ceil((tot - Date.now()) / 60000)) : null;
     throw new Fout(429, 'even_wachten', 'Er gingen net een paar analyses mis' + (min ? '. Probeer het over ongeveer ' + min + (min === 1 ? ' minuut' : ' minuten') + ' opnieuw' : '. Probeer het later opnieuw') + '. Je tegoed is niet gebruikt. Lukt het daarna nog niet, mail ons dan via info@veilinganalyser.nl.', wachtExtra(tot));
   }
-  // Hooguit 5 analyses per dag zonder betrouwbaar advies (die krijgen hun tegoed terug, maar kosten ons wel AI-geld)
+  // Hooguit 5 analyses zonder betrouwbaar advies binnen 30 minuten (die krijgen hun tegoed terug, maar kosten ons wel AI-geld).
+  // Daarna even wachten; de eigenaar krijgt een e-mail. Het dagbudget blijft de bovengrens voor de totale kosten.
+  const onvVenster = Number(env.ONVOLDOENDE_BLOK_MIN || 30) * 60000;
   const maxOnv = Number(env.MAX_ONVOLDOENDE_PER_DAG != null ? env.MAX_ONVOLDOENDE_PER_DAG : 5);
-  const onv = await env.DB.prepare('SELECT COUNT(*) AS n FROM pogingen WHERE email = ? AND tijd > ?').bind('onvoldoende:' + g.id, Date.now() - 864e5).first();
+  const onv = await env.DB.prepare('SELECT COUNT(*) AS n FROM pogingen WHERE email = ? AND tijd > ?').bind('onvoldoende:' + g.id, Date.now() - onvVenster).first();
   if (onv && onv.n >= maxOnv) {
-    const tot = await vrijOm(env, 'onvoldoende:' + g.id, maxOnv, 864e5);
-    const uur = tot ? Math.max(1, Math.ceil((tot - Date.now()) / 36e5)) : null;
-    throw new Fout(429, 'te_veel_onvoldoende', 'Je hebt de afgelopen 24 uur ' + maxOnv + ' analyses gehad waarvoor geen betrouwbaar advies mogelijk was (die zijn niet van je tegoed afgegaan). ' + (uur ? 'Je kunt over ongeveer ' + uur + ' uur weer analyseren.' : 'Probeer het morgen opnieuw.') + ' Controleer intussen of de link naar een kavel met een herkenbaar product wijst.', wachtExtra(tot));
+    const tot = await vrijOm(env, 'onvoldoende:' + g.id, maxOnv, onvVenster);
+    const min = tot ? Math.max(1, Math.ceil((tot - Date.now()) / 60000)) : Math.round(onvVenster / 60000);
+    await meldEigenaar(env, 'onvoldoende:' + g.id, 'Analyses tijdelijk geblokkeerd bij een klant', g.email + ' had ' + maxOnv + ' analyses zonder betrouwbaar advies binnen ' + Math.round(onvVenster / 60000) + ' minuten en moet ongeveer ' + min + ' min wachten.\nLaatst geprobeerd: ' + (url || extra || '(alleen foto\'s)').slice(0, 300) + '\nPer klant krijg je hierover hooguit één e-mail per 6 uur.');
+    throw new Fout(429, 'te_veel_onvoldoende', 'Je had net ' + maxOnv + ' analyses waarvoor geen betrouwbaar advies mogelijk was (die zijn niet van je tegoed afgegaan). Je kunt over ongeveer ' + min + (min === 1 ? ' minuut' : ' minuten') + ' weer analyseren. Controleer intussen of de link naar een kavel met een herkenbaar product wijst.', wachtExtra(tot));
   }
   // Gaat het bij veel klanten tegelijk mis (storing), dan alle analyses even stilleggen
   const storing = await env.DB.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = 'fout-analyse' AND tijd > ?").bind(Date.now() - 900000).first();

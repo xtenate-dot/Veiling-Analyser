@@ -733,13 +733,24 @@ check('Wachtmelding bevat resterende tijd (ruim 25 en hooguit 30 minuten) en noe
     check('Uitgavenlimiet ' + naam + ': 503 api_tegoed, tegoed en beveiliging ongemoeid', rr.status === 503 && rr.data.code === 'api_tegoed' && saldoT() === saldoVoor && db.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = ?").get('mislukt:' + idT).n === misluktVoor, rr.data);
     anthropicStatus = null;
   }
-  // Hooguit 5 analyses zonder advies per 24 uur
+  // Hooguit 5 analyses zonder advies binnen 30 minuten, met een e-mail aan de eigenaar
+  const oudeMail = [env.RESEND_API_KEY, env.EMAIL_VAN, env.EIGENAAR_EMAIL];
+  Object.assign(env, { RESEND_API_KEY: 're_test', EMAIL_VAN: 'a@b.nl', EIGENAAR_EMAIL: 'baas@b.nl' });
+  const mails = () => aanroepen.filter(a => a.url.includes('resend') && JSON.parse(a.opt.body).subject.includes('geblokkeerd'));
   anthropicAntwoord = hoofd;
   const nOnv = () => db.prepare("SELECT COUNT(*) AS n FROM pogingen WHERE email = ?").get('onvoldoende:' + idT).n;
   for (let i = nOnv(); i < 5; i++) db.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').run('onvoldoende:' + idT, Date.now() - 1000 * (i + 1));
+  const mailsVooraf = mails().length;
   rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7005', hergebruik: false }, tkT);
-  check('Na 5 "onvoldoendes" in 24 uur → 429, tegoed ongemoeid', rr.status === 429 && /over ongeveer 2[34] uur/.test(rr.data.fout) && rr.data.code === 'te_veel_onvoldoende' && saldoT() === saldoVoor, rr.data);
+  check('Na 5 "onvoldoendes" → 429 voor hooguit 30 minuten, tegoed ongemoeid', rr.status === 429 && /over ongeveer (29|30) minuten/.test(rr.data.fout) && rr.data.code === 'te_veel_onvoldoende' && saldoT() === saldoVoor, rr.data);
+  await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7005', hergebruik: false }, tkT);
+  const post = mails().slice(mailsVooraf).map(a => JSON.parse(a.opt.body));
+  check('De eigenaar krijgt één e-mail met de klant en de link', post.length === 1 && post[0].to[0] === 'baas@b.nl' && post[0].text.includes('kavel/7005'), post);
+  db.prepare('UPDATE pogingen SET tijd = tijd - 1800000 WHERE email = ?').run('onvoldoende:' + idT);
+  rr = await api('POST', '/api/analyse', { url: 'https://www.testveiling.nl/kavel/7005', hergebruik: false }, tkT);
+  check('Na 30 minuten kan het weer', rr.data.code !== 'te_veel_onvoldoende', rr.data);
   db.prepare('DELETE FROM pogingen WHERE email = ?').run('onvoldoende:' + idT);
+  [env.RESEND_API_KEY, env.EMAIL_VAN, env.EIGENAAR_EMAIL] = oudeMail;
 }
 
 // ── 20. Agenda-abonnement ──

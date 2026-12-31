@@ -162,7 +162,11 @@ function toonMsg(id, msg) {
 }
 // Foutmelding met, als de server zegt hoe lang het duurt, een lopende teller tot je weer kunt analyseren
 var wachtTimerId = null;
-function tijdTxt(ms) { var s = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(s / 60); s = s % 60; return m + ':' + (s < 10 ? '0' : '') + s; }
+function tijdTxt(ms) {
+  var s = Math.max(0, Math.ceil(ms / 1000)), u = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  if (u) return u + ' uur en ' + m + ' min';
+  return m ? m + ' min ' + (s % 60 < 10 ? '0' : '') + s % 60 + ' sec' : s + ' seconden';
+}
 function toonFout(id, e) {
   toonMsg(id, vriendelijkeFout(e));
   if (wachtTimerId) { clearInterval(wachtTimerId); wachtTimerId = null; }
