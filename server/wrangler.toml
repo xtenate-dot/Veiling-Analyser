@@ -71,6 +71,10 @@ MODEL_PRIJZEN = "claude-sonnet-5-5"
 MODEL_ESCALATIE = "uit"
 # Zoekopdrachten per analyse ($0,01 per stuk). 1 = beter bij weinig aanbod, 0 = altijd goedkoper
 ZOEKOPDRACHTEN = "1"
+# Vraag-hulp (chatbot over de app): "aan" of "uit". Gesprekken worden niet bewaard.
+CHATBOT = "uit"
+# Plafond voor de vraag-hulp per 24 uur, voor alle klanten samen
+CHAT_DAGBUDGET_USD = "0.50"
 # Openbare sitekey van Cloudflare Turnstile (botcontrole bij aanmelden); leeg = uit
 TURNSTILE_SITEKEY = "0x4AAAAAAFqGuKCrAsvJyp8E"
 # Afzender van e-mails (domein veilinganalyser.nl staat in Resend, regio Ierland)

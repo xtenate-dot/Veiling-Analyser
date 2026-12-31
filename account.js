@@ -47,6 +47,9 @@ async function apiCall(pad, opt) {
 
 function werkAccountBij() {
   var tekst = !account ? 'Niet ingelogd' : !account.email_geverifieerd ? 'E-mailadres nog bevestigen' : account.plan_naam + ': nog ' + beschikbaar() + ' ' + (beschikbaar() === 1 ? 'analyse' : 'analyses');
+  // Vraag-hulp alleen voor ingelogde klanten, en alleen als de server hem aan heeft staan
+  document.body.classList.toggle('chat-aan', !!(serverInfo && serverInfo.chat && account && account.email_geverifieerd));
+  if (!account && typeof chatBerichten !== 'undefined') chatBerichten = [];
   var balk = document.getElementById('bevestig-bar');
   if (balk) balk.style.display = account && !account.email_geverifieerd ? 'flex' : 'none';
   if (typeof renderHome === 'function') renderHome();

@@ -707,3 +707,13 @@ label.check{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--i
   .hero .lot-tag,.hero .verdict p.uitleg,.hero .verdict p.reden{display:none}
   .stand{margin-top:12px}
 }
+
+/* Vraag-hulp */
+.alleen-chat{display:none}
+body.chat-aan .alleen-chat{display:block}
+.chat-lijst{display:flex;flex-direction:column;gap:8px;max-height:42vh;overflow-y:auto;margin:12px 0}
+.chat-bericht{max-width:88%;padding:9px 12px;border-radius:12px;font-size:14.5px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--line)}
+.chat-klant{align-self:flex-end;font-weight:600}
+.chat-hulp{align-self:flex-start}
+.chat-invoer{display:flex;gap:8px}
+.chat-invoer input{flex:1;min-width:0;font-size:16px;padding:10px 12px;border:1px solid var(--line-2);border-radius:10px;background:var(--surface);color:inherit;font-family:inherit}

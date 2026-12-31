@@ -23,6 +23,7 @@ const env = { DB: { prepare: s => stmt(s), batch: async l => { for (const s of l
 // Gratis opzet testen: ZONDER_BETALEN=1 en/of UITNODIGINGSCODE=... meegeven
 if (process.env.ZONDER_BETALEN) { delete env.STRIPE_SECRET_KEY; delete env.STRIPE_PRICE_REGELMATIG; delete env.STRIPE_PRICE_HANDELAAR; delete env.STRIPE_PRICE_BUNDEL_25; }
 if (process.env.UITNODIGINGSCODE) env.UITNODIGINGSCODE = process.env.UITNODIGINGSCODE;
+if (process.env.CHATBOT) env.CHATBOT = process.env.CHATBOT;
 // MET_EMAIL=1: e-mailcontrole aan; de laatst verstuurde code is op te vragen via /__test/laatste-code
 let laatsteCode = null;
 if (process.env.MET_EMAIL) { env.RESEND_API_KEY = 're_test'; env.EMAIL_VAN = 'Test <noreply@test.nl>'; }
@@ -35,6 +36,7 @@ globalThis.fetch = async (url, opt = {}) => {
   url = String(url);
   if (url.startsWith('https://api.anthropic.com/')) {
     const b = JSON.parse(opt.body);
+    if (b.system.startsWith('Je bent de vraag-hulp')) return new Response(JSON.stringify({ content: [{ type: 'text', text: 'Kies bovenaan <b>Waardecheck</b>.' }], stop_reason: 'end_turn', usage: { input_tokens: 900, output_tokens: 20 } }), { status: 200 });
     // Foto's: hoeveel afbeeldingen zijn er echt aan de AI doorgegeven? (op te vragen via /__test/foto-info)
     const beelden = JSON.stringify(b.messages || []).match(/"type":"image"/g);
     if (!b.system.startsWith('Je leest veilingkavels')) fotoInfo.staat = (JSON.stringify(b.messages || []).match(/Staat volgens [a-z ]+: [a-z]+/) || [null])[0];

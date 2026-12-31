@@ -83,6 +83,21 @@ function check(naam, ok, extra) { console.log((ok ? 'OK   ' : 'FOUT ') + naam + 
   await page.unroute('**/api/analyse');
   await page.evaluate(() => closeModal());
 
+  // Vraag-hulp onder Hulp 
+  await page.bringToFront();
+  // Na de bereikte limiet opent het accountvenster nog vertraagd; eerst dat afwachten en sluiten
+  await page.waitForTimeout(1800);
+  await page.evaluate(() => closeModal());
+  await page.click('[data-tab="handleiding"]:visible');
+  await page.click('text=Stel een vraag');
+  await page.fill('#chat-vraag', 'Hoe werkt de waardecheck?');
+  await page.press('#chat-vraag', 'Enter');
+  await page.waitForSelector('.chat-hulp:has-text("Waardecheck")', { timeout: 10000 });
+  check('Vraag-hulp: antwoord verschijnt als gewone tekst, niet als HTML', await page.evaluate(() => document.querySelectorAll('#chat-lijst b').length === 0 && document.querySelector('#chat-lijst .chat-hulp').textContent.includes('<b>')));
+  await page.waitForTimeout(1200);
+  await page.screenshot({ path: OUT + '/srv-chat.png' });
+  await page.evaluate(() => closeModal());
+
   // Gewonnen en verkocht
   await page.evaluate(() => { kavels[0].status = 'gewonnen'; kavels[0].gewonnen_op = Date.now(); switchTab('gewonnen'); legVerkoopVast(0); });
   await page.waitForTimeout(150); // venster zet eerst de cursor in het eerste veld

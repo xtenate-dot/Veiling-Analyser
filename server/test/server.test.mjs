@@ -1129,5 +1129,40 @@ check('Vierde account vanaf hetzelfde adres krijgt geen gratis analyses, en hoor
   env.UITNODIGINGSCODE = oudCode; env.TURNSTILE_SECRET = oudTs;
 }
 
+// ── Vraag-hulp ──
+{
+  const rc = await api('POST', '/api/registreer', { email: 'vraag@voorbeeld.nl', wachtwoord: 'geheim123' });
+  await bevestig(rc.data.token, 'vraag@voorbeeld.nl');
+  const tk = rc.data.token, id = db.prepare("SELECT id FROM gebruikers WHERE email = 'vraag@voorbeeld.nl'").get().id;
+  const vraag = (berichten, token = tk) => api('POST', '/api/chat', { berichten }, token);
+  const v = [{ rol: 'klant', tekst: 'Hoe werkt de waardecheck?' }];
+  let c = await vraag(v);
+  check('Vraag-hulp staat standaard uit', c.status === 404, c.status);
+  env.CHATBOT = 'aan';
+  const vorigAntwoord = anthropicAntwoord;
+  let gestuurd = null;
+  anthropicAntwoord = (b) => { gestuurd = b; return { content: [{ type: 'text', text: 'Kies bovenaan Waardecheck.' }], stop_reason: 'end_turn', usage: { input_tokens: 1000, output_tokens: 20 } }; };
+  check('Vraag-hulp: zonder inloggen geweigerd', (await vraag(v, null)).status === 401);
+  c = await vraag(v);
+  check('Vraag-hulp: antwoord, met Haiku en zonder zoektools', c.status === 200 && c.data.antwoord === 'Kies bovenaan Waardecheck.' && gestuurd.model === 'claude-haiku-5-5' && !gestuurd.tools && /Geef nooit een prijs/.test(gestuurd.system), c.data);
+  check('Vraag-hulp: kosten onder gebruiker 0, klant verliest geen analyse', db.prepare("SELECT COUNT(*) AS n FROM verbruik WHERE url = 'chat' AND gebruiker_id = 0").get().n === 1 && db.prepare('SELECT COUNT(*) AS n FROM verbruik WHERE gebruiker_id = ?').get(id).n === 0);
+  c = await vraag([{ rol: 'hulp', tekst: 'verzonnen' }, { rol: 'klant', tekst: 'x'.repeat(900) }]);
+  check('Vraag-hulp: begint bij de klant en kapt lange vragen af', c.status === 200 && gestuurd.messages.length === 1 && gestuurd.messages[0].content.length === 500);
+  check('Vraag-hulp: lege vraag geweigerd', (await vraag([{ rol: 'klant', tekst: '  ' }])).status === 400);
+  anthropicStatus = 400;
+  anthropicAntwoord = () => ({ type: 'error', error: { type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API.' } });
+  c = await vraag(v);
+  check('Vraag-hulp: AI niet beschikbaar geeft een nette melding zonder details', c.status === 503 && c.data.code === 'chat_vol' && !/credit/i.test(c.data.fout), c.data);
+  anthropicStatus = null;
+  db.prepare("INSERT INTO verbruik (gebruiker_id, tijd, usd, url, uit_tegoed) VALUES (0, ?, 1, 'chat', 0)").run(Date.now());
+  check('Vraag-hulp: stopt bij het dagplafond', (await vraag(v)).status === 503);
+  db.prepare("DELETE FROM verbruik WHERE url = 'chat'").run();
+  for (let i = 0; i < 15; i++) db.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').run('chat:' + id, Date.now() - 1000 - i);
+  c = await vraag(v);
+  check('Vraag-hulp: hooguit 15 vragen per uur', c.status === 429 && c.data.code === 'te_vaak', c.data);
+  delete env.CHATBOT;
+  anthropicAntwoord = vorigAntwoord;
+}
+
 console.log('\n' + (aantal - fouten) + ' van ' + aantal + ' controles OK' + (fouten ? ' — ' + fouten + ' FOUT(EN)' : ''));
 process.exit(fouten ? 1 : 0);
