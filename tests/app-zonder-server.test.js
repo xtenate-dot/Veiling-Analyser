@@ -220,6 +220,23 @@ const STAP2_JSON = { productnaam: 'Apple iPhone 13 128GB', categorie: 'Telefoons
   check('Set in koffer telt als één artikel, echte partij niet', setTest[0] === null && setTest[1] === 20, setTest);
   check('Terugval: HNVI-tarief 19% gebruikt', k4.veiling_tarief.opgeld === 0.19 && k4.tarief_bron === 'huis', k4.veiling_tarief);
 
+  // Richtprijs bij te weinig bewijs: alleen uit echte, passende advertenties; nooit een maximaal bod
+  const rp = await page.evaluate(() => {
+    const ad = (prijs, extra) => Object.assign({ titel: 'x', prijs: prijs, past: true, bevestigd: true, url: 'https://voorbeeld.nl/' + prijs }, extra || {});
+    const k = (ads, extra) => ({ prijzen: Object.assign({ live: true, betrouwbaarheid: { niveau: 'onvoldoende' }, tweedehands: ads }, extra || {}) });
+    const twee = k([ad(100), ad(140), ad(900, { past: false }), ad(5, { bevestigd: false }), ad(7, { uitgesloten: true })]);
+    return { twee: richtprijsVan(twee), html: richtprijsHtml(twee),
+      nieuw: richtprijsVan(k([], { nieuwprijs: 300, nieuwprijs_bevestigd: true })),
+      onbevestigd: richtprijsVan(k([], { nieuwprijs: 300 })),
+      voertuig: richtprijsVan(k([], { nieuwprijs: 9000, nieuwprijs_bevestigd: true, voertuig: true })),
+      nietLive: richtprijsVan(k([ad(100)], { live: false })),
+      genoeg: richtprijsVan(k([ad(100)], { betrouwbaarheid: { niveau: 'middel' } })) };
+  });
+  check('Richtprijs: alleen passende, bevestigde advertenties', rp.twee.aantal === 2 && rp.twee.laag === 100 && rp.twee.hoog === 140, rp.twee);
+  check('Richtprijs: gemarkeerd als niet betrouwbaar, zonder maximaal bod', /niet betrouwbaar/.test(rp.html) && /geen maximaal bod/.test(rp.html), rp.html);
+  check('Richtprijs: zonder advertenties alleen een bevestigde nieuwprijs', rp.nieuw.nieuw === 300 && rp.onbevestigd === null && rp.voertuig === null, rp);
+  check('Richtprijs: niet bij schatting zonder internet of bij voldoende bewijs', rp.nietLive === null && rp.genoeg === null, rp);
+
   // ── 6. Oude kavel (vorige versie) blijft werken ──
   const oud = await page.evaluate(() => {
     const k = { id: 1, url: 'https://www.hnvi.nl/veiling-kavel/oud/1', titel: 'Oud', veiling: 'HNVI', veiling_tarief: { opgeld: 0.19, btw: 0.21 }, huidig_bod: 1000,
