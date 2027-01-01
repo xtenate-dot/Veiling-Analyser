@@ -528,6 +528,7 @@ async function accountVerwijderen(request, env) {
     env.DB.prepare('DELETE FROM push_verstuurd WHERE gebruiker_id = ?').bind(g.id),
     env.DB.prepare('DELETE FROM agenda WHERE gebruiker_id = ?').bind(g.id),
     env.DB.prepare('DELETE FROM tegoed WHERE gebruiker_id = ?').bind(g.id),
+    env.DB.prepare('DELETE FROM gratis_onvoldoende WHERE gebruiker_id = ?').bind(g.id),
     env.DB.prepare('DELETE FROM feedback WHERE gebruiker_id = ?').bind(g.id),
     env.DB.prepare('DELETE FROM reviews WHERE gebruiker_id = ?').bind(g.id),
     // Aankopen blijven voor de boekhouding (7 jaar), maar zonder koppeling aan een account
@@ -563,6 +564,7 @@ export function zorgVoorSchema(env) {
       env.DB.prepare('CREATE TABLE IF NOT EXISTS toegang_aanvragen (email_kanon TEXT PRIMARY KEY, email TEXT NOT NULL, tijd INTEGER NOT NULL, token_hash TEXT NOT NULL, status TEXT NOT NULL)'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS uitnodigingen (code_hash TEXT PRIMARY KEY, email_kanon TEXT NOT NULL, gemaakt INTEGER NOT NULL, gebruikt INTEGER)')
     ]);
+    await env.DB.prepare('CREATE TABLE IF NOT EXISTS gratis_onvoldoende (gebruiker_id INTEGER PRIMARY KEY, aantal INTEGER NOT NULL)').run();
     await env.DB.prepare('CREATE TABLE IF NOT EXISTS herroepingen (id INTEGER PRIMARY KEY AUTOINCREMENT, tijd INTEGER NOT NULL, naam TEXT NOT NULL, email TEXT NOT NULL, soort TEXT NOT NULL, aankoop TEXT NOT NULL)').run();
     const kolomErbij = async sql => {
       try { await env.DB.prepare(sql).run(); return true; }
@@ -849,9 +851,12 @@ async function dagbudget(env) {
   } catch (e) { console.error('dagbudget', e); }
   return Math.min(max, basis + perKlant * klanten);
 }
-async function dagbudgetOp(env) {
+async function besteedVandaag(env) {
   const dag = await env.DB.prepare('SELECT COALESCE(SUM(usd), 0) AS usd FROM verbruik WHERE tijd > ?').bind(Date.now() - 864e5).first();
-  const besteed = dag ? dag.usd : 0, budget = await dagbudget(env);
+  return dag ? dag.usd : 0;
+}
+async function dagbudgetOp(env) {
+  const besteed = await besteedVandaag(env), budget = await dagbudget(env);
   if (besteed >= budget * 0.8 && besteed < budget) {
     await meldEigenaar(env, 'budget-bijna', 'Dagbudget bijna bereikt', 'In de afgelopen 24 uur is $' + besteed.toFixed(2) + ' van het dagbudget van $' + budget.toFixed(2) + ' aan AI-kosten gebruikt.');
   }
@@ -973,6 +978,12 @@ async function rondReserveringAf(env, id, usd, url, tokens) {
     await env.DB.prepare('UPDATE verbruik SET usd = ?, url = ? WHERE id = ?').bind(usd, url, id).run();
   }
 }
+// Betaalt deze klant (gehad)? Abonnement, klant bij Stripe of ooit een bundel gekocht
+async function heeftBetaald(env, g) {
+  if (planVan(env, g) !== 'gratis' || g.stripe_klant) return true;
+  return !!(await env.DB.prepare('SELECT 1 AS ja FROM aankopen WHERE gebruiker_id = ? LIMIT 1').bind(g.id).first());
+}
+
 async function analyse(request, env) {
   const g = await huidigeGebruiker(request, env);
   const b = await leesJson(request, 6500000);
@@ -1022,6 +1033,13 @@ async function analyse(request, env) {
     await meldEigenaar(env, 'onvoldoende-dag:' + g.id, 'Daglimiet bereikt bij een klant', g.email + ' had ' + maxOnvDag + ' analyses zonder betrouwbaar advies in 24 uur en moet ongeveer ' + uur + ' uur wachten.\nLaatst geprobeerd: ' + (url || extra || '(alleen foto\'s)').slice(0, 300));
     throw new Fout(429, 'te_veel_onvoldoende', 'Je hebt de afgelopen 24 uur ' + maxOnvDag + ' analyses gehad waarvoor geen betrouwbaar advies mogelijk was (die zijn niet van je tegoed afgegaan). Dat is het maximum per dag. Je kunt over ongeveer ' + uur + ' uur weer analyseren.', wachtExtra(tot));
   }
+  // Gratis accounts: hooguit 10 keer 'onvoldoende' in totaal, anders blijft één account elke dag kosten maken zonder tegoed te gebruiken
+  const betaald = await heeftBetaald(env, g);
+  if (!betaald) {
+    const maxGratis = Number(env.MAX_ONVOLDOENDE_GRATIS != null ? env.MAX_ONVOLDOENDE_GRATIS : 10);
+    const r = await env.DB.prepare('SELECT aantal FROM gratis_onvoldoende WHERE gebruiker_id = ?').bind(g.id).first();
+    if (r && r.aantal >= maxGratis) throw new Fout(402, 'limiet', 'Je hebt ' + maxGratis + ' analyses gehad waarvoor geen betrouwbaar advies mogelijk was (die zijn niet van je tegoed afgegaan). Dat is het maximum voor gratis gebruik. ' + (env.STRIPE_SECRET_KEY ? 'Met een losse bundel of abonnement kun je weer analyseren.' : 'Mail ons via info@veilinganalyser.nl.'));
+  }
   const maxOnv = Number(env.MAX_ONVOLDOENDE_PER_BLOK != null ? env.MAX_ONVOLDOENDE_PER_BLOK : 5);
   const onv = await env.DB.prepare('SELECT COUNT(*) AS n FROM pogingen WHERE email = ? AND tijd > ?').bind('onvoldoende:' + g.id, Date.now() - onvVenster).first();
   if (onv && onv.n >= maxOnv) {
@@ -1038,6 +1056,11 @@ async function analyse(request, env) {
   if (await dagbudgetOp(env)) {
     await meldEigenaar(env, 'budget', 'Dagbudget bereikt', 'De server heeft het dagbudget voor AI-kosten bereikt. Analyses worden geweigerd tot het budget weer vrij is. Verhoog DAGBUDGET_USD in wrangler.toml als dit door echte klanten komt.');
     throw new Fout(503, 'budget', 'De analyseservice is voor vandaag even vol. Probeer het later opnieuw.');
+  }
+  // Gratis accounts stoppen al bij de helft van het dagbudget, zodat er ruimte blijft voor betalende klanten
+  if (!betaald && await besteedVandaag(env) >= await dagbudget(env) * Number(env.GRATIS_BUDGET_DEEL || 0.5)) {
+    await meldEigenaar(env, 'budget-gratis', 'Gratis analyses tijdelijk gestopt', 'De helft van het dagbudget voor AI-kosten is gebruikt. Gratis accounts kunnen tijdelijk niet analyseren; betalende klanten wel.');
+    throw new Fout(503, 'budget', 'Gratis analyses zijn voor vandaag even vol. Probeer het later opnieuw. Je tegoed is niet gebruikt.');
   }
   // De analyse vooraf vastleggen, in één stap per bron, dus ook bij gelijktijdige verzoeken niet vaker dan er ruimte is.
   // Eerst de maandruimte van het abonnement (alleen een regel erbij als er nog ruimte is), daarna het tegoed. Bij een mislukte analyse komt het terug.
@@ -1101,6 +1124,7 @@ async function analyse(request, env) {
   if (onvoldoende) {
     // Kwam de waardering uit de cache (zelfde product eerder opgezocht), dan kostte die bijna niets: niet meetellen voor de daglimiet
     if (!(res.prijzen && res.prijzen.hergebruikt)) await env.DB.prepare('INSERT INTO pogingen (email, tijd) VALUES (?, ?)').bind('onvoldoende:' + g.id, Date.now() + Math.random()).run();
+    if (!betaald && !(res.prijzen && res.prijzen.hergebruikt)) await env.DB.prepare('INSERT INTO gratis_onvoldoende (gebruiker_id, aantal) VALUES (?, 1) ON CONFLICT(gebruiker_id) DO UPDATE SET aantal = aantal + 1').bind(g.id).run();
     if (uitTegoedNu) await tegoedErbij(env, g.id, 1);
     if (reservering) await env.DB.prepare('DELETE FROM verbruik WHERE id = ?').bind(reservering).run();
     await bewaarVerbruik(env, 0, Math.max(teller.usd, res.usd || 0), null, teller.tokens, false);
@@ -1458,7 +1482,7 @@ Informatie:
 - Kavel analyseren: plak de link van het kavel, vul eventueel je eigen bod in, start de analyse. De app leest de kavelpagina, zoekt live vergelijkbare advertenties (Marktplaats, 2dehands, eBay) en de nieuwprijs, en rekent kosten, marge en maximaal bod uit. Foto's, een productnaam of opmerking toevoegen kan ook. Meerdere links tegelijk kan.
 - Waardecheck (plusknop of “Kavel analyseren”, dan bovenaan Waardecheck): waarde van je eigen spullen met hooguit 4 foto's, merk en type en de staat. Een foto van het typeplaatje helpt. Telt als één analyse. Daarna kun je “Bereken maximaal veilingbod” kiezen; dat kost geen extra analyse.
 - Aanrader: verwachte marge minstens de gewenste marge (standaard 20%, instelbaar onder Veilinghuizen). Twijfel: positieve maar kleinere marge, rond break-even (verlies tot € 50 en hooguit 10%), of geen bod ingevuld. Skip: meer verlies dan dat. Onvoldoende: te weinig betrouwbare vergelijkingen; de app geeft dan geen verwachte verkoopprijs, maximaal bod of advies. Soms staat er wel een richtprijs uit enkele advertenties of een schatting uit AI-kennis zonder actuele data; die is niet betrouwbaar en moet je zelf controleren.
-- Een uitkomst Onvoldoende gaat niet van je tegoed af, hooguit 5 keer binnen 30 minuten; daarna even wachten (hooguit 30 minuten), en hooguit 12 keer per 24 uur. Een mislukte analyse telt niet. Ander bod doorrekenen (Bod wijzigen) kost geen analyse.
+- Een uitkomst Onvoldoende gaat niet van je tegoed af, hooguit 5 keer binnen 30 minuten; daarna even wachten (hooguit 30 minuten), en hooguit 12 keer per 24 uur. Wie nog niets heeft gekocht, heeft daarbij hooguit 10 keer Onvoldoende in totaal. Een mislukte analyse telt niet. Ander bod doorrekenen (Bod wijzigen) kost geen analyse.
 - Veilingkosten (opgeld) leest de app van de kavelpagina; aanpassen per kavel met Kosten aanpassen, standaardwaarden onder Veilinghuizen.
 - Zelf prijzen controleren: open de kavel via Details, onder Prijzen controleren.
 - Partij met meerdere stuks: onder Prijzen controleren het vinkje “meerdere stuks”.

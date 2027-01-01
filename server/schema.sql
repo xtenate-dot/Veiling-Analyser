@@ -152,3 +152,5 @@ CREATE TABLE IF NOT EXISTS agenda (gebruiker_id INTEGER PRIMARY KEY, token_hash 
 -- kavel_items krijgt een kolom sluit (sluittijd in ms) met index; de server voegt die zelf toe
 
 CREATE TABLE IF NOT EXISTS herroepingen (id INTEGER PRIMARY KEY AUTOINCREMENT, tijd INTEGER NOT NULL, naam TEXT NOT NULL, email TEXT NOT NULL, soort TEXT NOT NULL, aankoop TEXT NOT NULL);
+
+CREATE TABLE IF NOT EXISTS gratis_onvoldoende (gebruiker_id INTEGER PRIMARY KEY, aantal INTEGER NOT NULL);

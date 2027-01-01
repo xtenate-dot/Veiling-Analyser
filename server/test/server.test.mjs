@@ -1214,5 +1214,38 @@ check('Vierde account vanaf hetzelfde adres krijgt geen gratis analyses, en hoor
   Object.assign(env, { RESEND_API_KEY: oud.k, EMAIL_VAN: oud.v, EIGENAAR_EMAIL: oud.e });
 }
 
+// Gratis accounts: maximum aan 'onvoldoende' in totaal en stoppen bij de helft van het dagbudget
+{
+  const rc = await api('POST', '/api/registreer', { email: 'gratisgrens@voorbeeld.nl', wachtwoord: 'geheim123' });
+  await bevestig(rc.data.token, 'gratisgrens@voorbeeld.nl');
+  const tk = rc.data.token, id = db.prepare("SELECT id FROM gebruikers WHERE email = 'gratisgrens@voorbeeld.nl'").get().id;
+  db.prepare('INSERT OR REPLACE INTO tegoed (gebruiker_id, saldo, bijgewerkt) VALUES (?, 5, ?)').run(id, Date.now());
+  const doe = () => api('POST', '/api/analyse', { extra: 'iets' }, tk);
+  await doe();
+  const teller = db.prepare('SELECT aantal FROM gratis_onvoldoende WHERE gebruiker_id = ?').get(id);
+  check('Gratis: een onvoldoende telt mee in het totaal', teller && teller.aantal === 1, teller);
+  db.prepare('INSERT OR REPLACE INTO gratis_onvoldoende (gebruiker_id, aantal) VALUES (?, 10)').run(id);
+  let r = await doe();
+  check('Gratis: na 10 keer onvoldoende in totaal geblokkeerd', r.status === 402 && r.data.code === 'limiet' && /maximum voor gratis/.test(r.data.fout), r.data);
+  db.prepare("INSERT INTO aankopen (stripe_sessie, gebruiker_id, bundel, analyses, tijd) VALUES ('cs_grens', ?, 'b25', 16, ?)").run(id, Date.now());
+  r = await doe();
+  check('Na een aankoop geldt die grens niet', !/maximum voor gratis/.test(r.data.fout || ''), r.data);
+  db.prepare("DELETE FROM aankopen WHERE stripe_sessie = 'cs_grens'").run();
+  db.prepare('DELETE FROM gratis_onvoldoende WHERE gebruiker_id = ?').run(id);
+  // Vast budget van 10 en precies 6 besteed: boven de helft, onder het plafond
+  const oudMax = env.DAGBUDGET_MAX_USD;
+  env.DAGBUDGET_MAX_USD = '10';
+  const al = db.prepare('SELECT COALESCE(SUM(usd), 0) AS usd FROM verbruik WHERE tijd > ?').get(Date.now() - 864e5).usd;
+  db.prepare("INSERT INTO verbruik (gebruiker_id, tijd, usd, url, uit_tegoed) VALUES (-999, ?, ?, 'budgettest', 0)").run(Date.now(), 6 - al);
+  r = await doe();
+  check('Gratis: gestopt bij de helft van het dagbudget', r.status === 503 && /Gratis analyses zijn voor vandaag/.test(r.data.fout), r.data);
+  db.prepare("INSERT INTO aankopen (stripe_sessie, gebruiker_id, bundel, analyses, tijd) VALUES ('cs_grens', ?, 'b25', 16, ?)").run(id, Date.now());
+  r = await doe();
+  check('Betalende klant kan dan nog wel', !/Gratis analyses zijn voor vandaag/.test(r.data.fout || '') && r.data.code !== 'budget', r.data);
+  db.prepare("DELETE FROM aankopen WHERE stripe_sessie = 'cs_grens'").run();
+  db.prepare("DELETE FROM verbruik WHERE url = 'budgettest'").run();
+  env.DAGBUDGET_MAX_USD = oudMax;
+}
+
 console.log('\n' + (aantal - fouten) + ' van ' + aantal + ' controles OK' + (fouten ? ' — ' + fouten + ' FOUT(EN)' : ''));
 process.exit(fouten ? 1 : 0);

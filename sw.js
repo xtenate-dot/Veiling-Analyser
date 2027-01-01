@@ -1,7 +1,7 @@
 // Veiling Analyser – service worker
 // Eerst het netwerk (altijd de nieuwste versie), alleen zonder internet de opgeslagen versie.
 // Analyses en accountverzoeken gaan nooit via de cache.
-const CACHE = 'va-schil-v15';
+const CACHE = 'va-schil-v16';
 const SCHIL = ['app.html', 'styles.css', 'config.js', 'thema.js', 'modus.js', 'oud-adres.js', 'acties.js', 'kern.js', 'app.js', 'account.js', 'functies.js', 'home.js', 'waarde.js', 'hulpchat.js', 'start.js', 'manifest.json', 'icons/icon192.png', 'icons/icon512.png', 'fonts/bricolage-grotesque.woff2', 'fonts/instrument-sans.woff2', 'privacy.html', 'voorwaarden.html', 'herroepen.html', 'herroepen.js', 'juridisch.css'];
 
 self.addEventListener('install', e => {
