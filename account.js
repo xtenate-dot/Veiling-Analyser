@@ -281,6 +281,7 @@ function toonAccount() {
       if (a.plan !== 'gratis') h += '<p class="help">Overstappen of opzeggen doe je via Abonnement beheren.</p>';
     }
     h += '<p class="help betaalmiddelen">Betalen kan met iDEAL, Bancontact, PayPal of creditcard. Alle prijzen zijn inclusief btw.</p>';
+    h += '<p class="help"><a href="herroepen.html" target="_blank" rel="noopener">Overeenkomst hier herroepen</a></p>';
   }
   h += '<h3 class="acc-kop">Sluittijden</h3><div class="acc-privacy" style="margin-top:6px"><button type="button" class="linkje" data-klik="meldingenScherm">' + ic('bell') + 'Meldingen op dit apparaat</button><button type="button" class="linkje" data-klik="agendaKoppelen">' + ic('calendar') + 'Agenda koppelen</button></div>';
   h += '<div class="acc-privacy"><button type="button" class="linkje" data-klik="vraagReview">' + ic('star') + 'Review schrijven</button><button type="button" class="linkje" data-klik="downloadGegevens">' + ic('download') + 'Mijn gegevens downloaden</button>' +

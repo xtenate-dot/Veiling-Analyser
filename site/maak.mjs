@@ -37,7 +37,7 @@ function voet(taal) {
   return `<footer class="voet"><div class="wrap raster">
   <div><span style="font-weight:700;color:var(--ink)">Veiling Analyser</span> ${nl ? 'is een handelsnaam van' : 'is a trade name of'} ${BEDRIJF.naam}.<br>${BEDRIJF.adres}<br>KvK ${BEDRIJF.kvk} · ${nl ? 'btw' : 'VAT'} ${BEDRIJF.btw}<br><a href="mailto:${BEDRIJF.email}">${BEDRIJF.email}</a></div>
   <div><b>${nl ? 'Website' : 'Website'}</b><ul><li><a href="${nl ? '/prijzen' : '/en/pricing'}">${nl ? 'Prijzen' : 'Pricing'}</a></li><li><a href="/veilinggids/">${nl ? 'Veilinggids' : 'Auction guide (Dutch)'}</a></li>${nl ? '<li><a href="/verhalen/">Verhalen</a></li><li><a href="/hoe-we-rekenen">Zo rekent de app</a></li><li><a href="/over">Over ons en contact</a></li>' : ''}</ul></div>
-  <div><b>${nl ? 'Juridisch' : 'Legal'}</b><ul><li><a href="/privacy">${nl ? 'Privacybeleid' : 'Privacy policy (Dutch)'}</a></li><li><a href="/voorwaarden">${nl ? 'Voorwaarden' : 'Terms (Dutch)'}</a></li></ul></div>
+  <div><b>${nl ? 'Juridisch' : 'Legal'}</b><ul><li><a href="/privacy">${nl ? 'Privacybeleid' : 'Privacy policy (Dutch)'}</a></li><li><a href="/voorwaarden">${nl ? 'Voorwaarden' : 'Terms (Dutch)'}</a></li><li><a href="/herroepen">${nl ? 'Overeenkomst hier herroepen' : 'Withdraw from contract here (Dutch)'}</a></li></ul></div>
   <div><b>${nl ? 'De app' : 'The app'}</b><ul><li><a href="/app">${nl ? 'Naar de app' : 'Open the app'}</a></li><li>© 2026 ${BEDRIJF.naam}</li></ul></div>
 </div></footer>`;
 }

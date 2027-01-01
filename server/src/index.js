@@ -563,6 +563,7 @@ export function zorgVoorSchema(env) {
       env.DB.prepare('CREATE TABLE IF NOT EXISTS toegang_aanvragen (email_kanon TEXT PRIMARY KEY, email TEXT NOT NULL, tijd INTEGER NOT NULL, token_hash TEXT NOT NULL, status TEXT NOT NULL)'),
       env.DB.prepare('CREATE TABLE IF NOT EXISTS uitnodigingen (code_hash TEXT PRIMARY KEY, email_kanon TEXT NOT NULL, gemaakt INTEGER NOT NULL, gebruikt INTEGER)')
     ]);
+    await env.DB.prepare('CREATE TABLE IF NOT EXISTS herroepingen (id INTEGER PRIMARY KEY AUTOINCREMENT, tijd INTEGER NOT NULL, naam TEXT NOT NULL, email TEXT NOT NULL, soort TEXT NOT NULL, aankoop TEXT NOT NULL)').run();
     const kolomErbij = async sql => {
       try { await env.DB.prepare(sql).run(); return true; }
       catch (e) { if (/duplicate column/i.test(String(e && e.message))) return false; throw e; }
@@ -732,6 +733,7 @@ export async function opruimen(env, nu = Date.now()) {
     ['verificatie', 'DELETE FROM verificatie WHERE verloopt < ?', [nu - dag]],
     ['toegang-aanvragen', 'DELETE FROM toegang_aanvragen WHERE tijd < ?', [nu - 60 * dag]],
     ['uitnodigingen', 'DELETE FROM uitnodigingen WHERE gemaakt < ?', [nu - 60 * dag]],
+    ['herroepingen', 'DELETE FROM herroepingen WHERE tijd < ?', [nu - 7 * 365 * dag]],
     ['pogingen', 'DELETE FROM pogingen WHERE tijd < ?', [nu - dag]],
     ['prijscache', 'DELETE FROM prijscache WHERE tijd < ?', [nu - CACHE_DAGEN * dag]],
     ['reserveringen', 'DELETE FROM verbruik WHERE url = ? AND tijd < ?', [RESERVERING, nu - 15 * 60000]],
@@ -1394,6 +1396,42 @@ async function stripeWebhook(request, env) {
   return json({ ontvangen: true });
 }
 
+// ── Herroepen (online ontbindingsfunctie) ───────────────────────────────────
+// Zonder inloggen te gebruiken. De klant krijgt meteen een ontvangstbevestiging met inhoud, datum en tijd;
+// de eigenaar krijgt een melding en betaalt zelf terug in Stripe.
+const HERROEP_SOORT = { abonnement: 'Abonnement', bundel: 'Losse bundel' };
+async function herroepen(request, env) {
+  const b = await leesJson(request, 5000);
+  const kort = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max);
+  const naam = kort(b.naam, 80), aankoop = kort(b.aankoop, 120), email = String(b.email || '').trim().toLowerCase();
+  const soort = Object.prototype.hasOwnProperty.call(HERROEP_SOORT, b.soort) ? HERROEP_SOORT[b.soort] : null;
+  if (!naam) throw new Fout(400, 'naam', 'Vul je naam in.');
+  if (!geldigEmail(email)) throw new Fout(400, 'email', 'Vul een geldig e-mailadres in.');
+  if (!soort) throw new Fout(400, 'soort', 'Kies wat je wilt herroepen.');
+  if (!aankoop) throw new Fout(400, 'aankoop', 'Vul de datum van je aankoop of het factuurnummer in.');
+  // De bevestiging gaat naar het ingevulde adres: geen links, zodat niemand dit formulier voor reclame gebruikt
+  if (/(https?:|www\.|\/\/)/i.test(naam + ' ' + aankoop)) throw new Fout(400, 'link', 'Vul geen internetadressen in.');
+  const ip = ipVan(request);
+  const viaMail = ' Mail je herroeping anders naar info@veilinganalyser.nl.';
+  if (ip) await limiet(env, 'ip-herroep:' + ip, 3, 3600000, 'Er zijn vanaf dit internetadres veel verzoeken gedaan.' + viaMail);
+  await limiet(env, 'herroep-totaal', 30, 864e5, 'Het formulier is vandaag vaak gebruikt.' + viaMail);
+  const nu = Date.now();
+  await env.DB.prepare('INSERT INTO herroepingen (tijd, naam, email, soort, aankoop) VALUES (?, ?, ?, ?, ?)').bind(nu, naam, email, soort, aankoop).run();
+  const tijdstip = new Intl.DateTimeFormat('nl-NL', { timeZone: 'Europe/Amsterdam', dateStyle: 'long', timeStyle: 'medium' }).format(new Date(nu));
+  const inhoud = 'Naam: ' + naam + '\nE-mailadres: ' + email + '\nWat: ' + soort + '\nAankoop: ' + aankoop + '\nIngediend: ' + tijdstip + ' (Nederlandse tijd)';
+  let mail = true;
+  try {
+    await verstuurMail(env, email, 'Ontvangstbevestiging van je herroeping',
+      'We hebben deze herroeping ontvangen:\n\nIk herroep de overeenkomst die ik met Veiling Analyser (Xtenate) heb gesloten.\n' + inhoud +
+      '\n\nWe kijken hem na en laten je weten wat we terugbetalen. Heb je dit niet zelf ingediend? Mail dan info@veilinganalyser.nl.');
+  } catch (e) { mail = false; console.error('herroep bevestiging', e && e.message); }
+  try {
+    if (env.EIGENAAR_EMAIL) await verstuurMail(env, env.EIGENAAR_EMAIL, 'Veiling Analyser: herroeping ontvangen',
+      inhoud + '\n\nBetaal binnen 14 dagen terug in Stripe.' + (mail ? '' : '\n\nLET OP: de ontvangstbevestiging aan de klant is niet verstuurd. Stuur die zelf.'));
+  } catch (e) { console.error('herroep melding', e && e.message); }
+  return json({ ok: true, mail, tijdstip });
+}
+
 // ── Vraag-hulp (chatbot over het gebruik van de app) ─────────────────────────
 // Staat alleen aan met CHATBOT = "aan". Alleen voor ingelogde klanten; gesprekken worden niet bewaard.
 const chatAan = env => env.CHATBOT === 'aan';
@@ -1486,6 +1524,7 @@ const ROUTES = {
   'POST /api/review-verwijderen': reviewVerwijderen,
   'POST /api/analyse': analyse,
   'POST /api/chat': chat,
+  'POST /api/herroepen': herroepen,
   'POST /api/agenda-link': agendaLink,
   'GET /api/push-sleutel': async (req, env) => json({ sleutel: (await vapidSleutels(env)).publiek }),
   'POST /api/push-aan': pushAan,

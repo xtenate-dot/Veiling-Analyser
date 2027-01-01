@@ -1194,5 +1194,24 @@ check('Vierde account vanaf hetzelfde adres krijgt geen gratis analyses, en hoor
   anthropicAntwoord = vorigAntwoord;
 }
 
+// Herroepen: zonder inloggen, met ontvangstbevestiging aan de klant en melding aan de eigenaar
+{
+  const oud = { k: env.RESEND_API_KEY, v: env.EMAIL_VAN, e: env.EIGENAAR_EMAIL };
+  Object.assign(env, { RESEND_API_KEY: 're_test', EMAIL_VAN: 'app@test.nl', EIGENAAR_EMAIL: 'baas@test.nl' });
+  const n0 = aanroepen.filter(a => a.url.includes('resend')).length;
+  const nieuw = () => aanroepen.filter(a => a.url.includes('resend')).slice(n0).map(a => JSON.parse(a.opt.body));
+  const goed = { naam: 'Jan Jansen', email: 'jan@klant.nl', soort: 'bundel', aankoop: '1 januari 2027' };
+  const h = b => api('POST', '/api/herroepen', b);
+  check('Herroepen: lege of foute velden geweigerd', (await h({})).status === 400 && (await h({ ...goed, email: 'x' })).status === 400 && (await h({ ...goed, soort: 'toString' })).status === 400);
+  check('Herroepen: internetadres in een tekstveld geweigerd', (await h({ ...goed, naam: 'kijk op www.reclame.nl' })).status === 400 && nieuw().length === 0);
+  let r = await h(goed);
+  const m = nieuw();
+  check('Herroepen: ontvangen zonder inloggen, met tijdstip', r.status === 200 && r.data.ok && r.data.mail === true && /2\d{3}/.test(r.data.tijdstip), r.data);
+  check('Herroepen: bevestiging aan de klant met inhoud, datum en tijd', m.some(x => x.to[0] === 'jan@klant.nl' && x.text.includes('Jan Jansen') && x.text.includes('Losse bundel') && x.text.includes(r.data.tijdstip)));
+  check('Herroepen: melding aan de eigenaar', m.some(x => x.to[0] === 'baas@test.nl' && x.text.includes('1 januari 2027')));
+  check('Herroepen: bewaard in de database', env.DB._db.prepare("SELECT COUNT(*) AS n FROM herroepingen WHERE email = 'jan@klant.nl'").get().n === 1);
+  Object.assign(env, { RESEND_API_KEY: oud.k, EMAIL_VAN: oud.v, EIGENAAR_EMAIL: oud.e });
+}
+
 console.log('\n' + (aantal - fouten) + ' van ' + aantal + ' controles OK' + (fouten ? ' — ' + fouten + ' FOUT(EN)' : ''));
 process.exit(fouten ? 1 : 0);
