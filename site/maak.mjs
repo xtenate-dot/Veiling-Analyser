@@ -231,7 +231,7 @@ function prijzenInhoud(nl) {
     : ['Real asking prices and sold items, with links', 'Buyer\'s premium, VAT and lot fees from the lot page', 'Maximum bid for the margin you choose', 'Photo check during an analysis', 'Cars: data from the Dutch vehicle register (RDW)', 'Analyse several links at once', 'Lots grouped per auction, closing alerts and calendar', 'Your lots on all your devices', 'Track and export profit per sold lot'];
   return `<section class="held"><div class="wrap smal" style="text-align:center">
   <h1>${nl ? 'Betaal voor wat je gebruikt' : 'Pay for what you use'}</h1>
-  <p class="intro" style="margin:16px auto 0">${nl ? 'Begin met ' + WELKOM + ' gratis analyses. Bied je af en toe, koop dan een losse bundel. Bied je vaak, dan is een abonnement voordeliger. Alle prijzen zijn inclusief btw.' : 'Start with ' + WELKOM + ' free analyses. Bid now and then? Buy a one-off bundle. Bid often? A subscription is cheaper. All prices include VAT.'}</p>
+  <p class="intro" style="margin:16px auto 0">${nl ? 'Begin met ' + WELKOM + ' gratis analyses. Bied je af en toe, koop dan een losse bundel. Bied je vaak, dan is een abonnement voordeliger. Alle genoemde prijzen zijn vrijgesteld van btw op grond van artikel 25 Wet OB (kleineondernemersregeling).' : 'Start with ' + WELKOM + ' free analyses. Bid now and then? Buy a one-off bundle. Bid often? A subscription is cheaper. All prices are exempt from VAT under article 25 of the Dutch VAT Act (small businesses scheme).'}</p>
 </div></section>
 <section class="wrap"><div class="welkom"><div style="flex:1 1 420px"><h2 style="font-size:24px;margin-bottom:4px">${nl ? 'Welkomstbundel: ' + WELKOM + ' analyses gratis' : 'Welcome bundle: ' + WELKOM + ' free analyses'}</h2><p>${nl ? 'Eenmalig bij je account. Ze verlopen niet: je gebruikt ze wanneer je wilt.' : 'Once, with your account. They never expire.'}</p></div><a class="knop knop-hoofd" href="/app">${nl ? 'Account maken' : 'Create account'}</a></div></section>
 <section class="sectie" style="padding-bottom:0"><div class="wrap">
@@ -265,7 +265,7 @@ function prijzenInhoud(nl) {
   <p class="bron" style="margin-top:14px">${nl ? 'Betalen gaat via Stripe. Je betaalgegevens gaan rechtstreeks naar Stripe; wij zien ze niet.' : 'Payments are handled by Stripe. Your payment details go straight to Stripe; we never see them.'}</p>
 </div></section>`;
 }
-const PRIJZEN_NL = pagina({ titel: 'Prijzen – Veiling Analyser', beschrijving: 'Begin met ' + WELKOM + ' gratis analyses. Losse bundels vanaf €4,99 en abonnementen vanaf €4,99 per maand, inclusief btw.', pad: '/prijzen', actief: 'prijzen', inhoud: prijzenInhoud(true) });
+const PRIJZEN_NL = pagina({ titel: 'Prijzen – Veiling Analyser', beschrijving: 'Begin met ' + WELKOM + ' gratis analyses. Losse bundels vanaf €4,99 en abonnementen vanaf €4,99 per maand.', pad: '/prijzen', actief: 'prijzen', inhoud: prijzenInhoud(true) });
 
 // ── Veilinggids ──
 // Alleen wat bij de bron is gecontroleerd. Bij twijfel: "verschilt per veiling".
@@ -578,7 +578,7 @@ const HOME_EN = pagina({
 </div></section>`,
   script: REVIEWS_JS(false)
 });
-const PRIJZEN_EN = pagina({ taal: 'en', titel: 'Pricing – Veiling Analyser', beschrijving: 'Start with ' + WELKOM + ' free analyses. One-off bundles from €4.99 and subscriptions from €4.99 a month, VAT included.', pad: '/en/pricing', actief: 'prijzen', inhoud: prijzenInhoud(false) });
+const PRIJZEN_EN = pagina({ taal: 'en', titel: 'Pricing – Veiling Analyser', beschrijving: 'Start with ' + WELKOM + ' free analyses. One-off bundles from €4.99 and subscriptions from €4.99 a month.', pad: '/en/pricing', actief: 'prijzen', inhoud: prijzenInhoud(false) });
 
 // ── Wegschrijven ──
 const BESTANDEN = {
