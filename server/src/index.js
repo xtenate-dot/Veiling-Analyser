@@ -1215,6 +1215,9 @@ function stripeOntbreekt(env) {
   return weg;
 }
 // Tekst boven de betaalknop in Stripe Checkout (zie voorwaarden artikel 6). Laat deze door een jurist controleren.
+// KOR: geen btw op eigen prijzen. De factuurtekst voor abonnementen staat als standaardvoettekst in Stripe.
+const KOR_TEKST = 'Alle genoemde prijzen zijn vrijgesteld van btw op grond van artikel 25 Wet OB (kleineondernemersregeling).';
+const KOR_FACTUUR = 'Factuur vrijgesteld van OB o.g.v. artikel 25 Wet OB.';
 const AFREKEN_TEKST_ABO = 'Door te betalen vraag je uitdrukkelijk dat de dienst direct begint. Als consument heb je 14 dagen bedenktijd; herroep je daarna, dan betaal je alleen voor het deel van de maand dat je de dienst al had. Je kunt maandelijks opzeggen. Zie de voorwaarden op veilinganalyser.nl/voorwaarden.';
 const AFREKEN_TEKST_BUNDEL = 'Door te betalen vraag je uitdrukkelijk dat de analyses direct beschikbaar zijn en erken je dat je je herroepingsrecht verliest zodra je analyses hebt gebruikt. Zie de voorwaarden op veilinganalyser.nl/voorwaarden.';
 async function afrekenen(request, env) {
@@ -1238,7 +1241,8 @@ async function afrekenen(request, env) {
       'metadata[gebruiker_id]': String(g.id),
       'metadata[bundel]': String(b.bundel),
       'invoice_creation[enabled]': 'true',
-      'custom_text[submit][message]': AFREKEN_TEKST_BUNDEL,
+      'custom_text[submit][message]': AFREKEN_TEKST_BUNDEL + ' ' + KOR_TEKST,
+      'invoice_creation[invoice_data][footer]': KOR_FACTUUR,
       'locale': 'nl'
     };
   } else {
@@ -1255,7 +1259,7 @@ async function afrekenen(request, env) {
       'client_reference_id': String(g.id),
       'subscription_data[metadata][gebruiker_id]': String(g.id),
       'allow_promotion_codes': 'true',
-      'custom_text[submit][message]': AFREKEN_TEKST_ABO,
+      'custom_text[submit][message]': AFREKEN_TEKST_ABO + ' ' + KOR_TEKST,
       'locale': 'nl'
     };
   }
