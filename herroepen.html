@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex">
+<title>Overeenkomst herroepen · Veiling Analyser</title>
+<link rel="icon" href="icons/icon48.png">
+<script src="thema.js"></script>
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="juridisch.css">
+</head>
+<body class="jur">
+<main class="jur-pagina">
+  <a class="jur-terug" href="app.html">← Terug naar de app</a>
+  <h1>Overeenkomst herroepen</h1>
+  <p>Kocht je als consument een abonnement of losse bundel? Dan heb je 14 dagen bedenktijd. Meer hierover staat in <a href="voorwaarden.html">artikel 6 van de voorwaarden</a>. Heb je al analyses uit een losse bundel gebruikt, dan vervalt het herroepingsrecht voor die bundel. Inloggen is niet nodig.</p>
+
+  <form id="h-form" novalidate>
+    <label>Je naam<br><input id="h-naam" type="text" maxlength="80" autocomplete="name" required></label>
+    <label>E-mailadres voor de bevestiging<br><input id="h-email" type="email" maxlength="120" autocomplete="email" required></label>
+    <label>Wat wil je herroepen?<br><select id="h-soort" required><option value="">Kies</option><option value="abonnement">Abonnement</option><option value="bundel">Losse bundel</option></select></label>
+    <label>Datum van je aankoop of factuurnummer<br><input id="h-aankoop" type="text" maxlength="120" required></label>
+    <button type="submit" class="btn btn-primary">Verder</button>
+  </form>
+
+  <div id="h-controle" hidden>
+    <h2>Controleer je gegevens</h2>
+    <p>Ik herroep de overeenkomst die ik met Veiling Analyser (Xtenate) heb gesloten.</p>
+    <p id="h-samenvatting" style="white-space:pre-line"></p>
+    <button type="button" class="btn btn-primary" id="h-bevestig">Herroeping bevestigen</button>
+    <button type="button" class="btn btn-secondary" id="h-terug">Aanpassen</button>
+  </div>
+
+  <div id="h-klaar" role="status" style="white-space:pre-line" hidden></div>
+  <p id="h-fout" class="msg err" role="alert"></p>
+  <p>Liever per e-mail? Stuur je herroeping naar <a href="mailto:info@veilinganalyser.nl">info@veilinganalyser.nl</a>.</p>
+</main>
+<script src="config.js"></script>
+<script src="herroepen.js"></script>
+</body>
+</html>

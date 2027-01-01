@@ -150,3 +150,5 @@ CREATE INDEX IF NOT EXISTS idx_push_gebruiker ON push_abonnementen(gebruiker_id)
 CREATE TABLE IF NOT EXISTS push_verstuurd (gebruiker_id INTEGER NOT NULL, kavel_id TEXT NOT NULL, soort TEXT NOT NULL, tijd INTEGER NOT NULL, PRIMARY KEY (gebruiker_id, kavel_id, soort));
 CREATE TABLE IF NOT EXISTS agenda (gebruiker_id INTEGER PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, gemaakt INTEGER NOT NULL);
 -- kavel_items krijgt een kolom sluit (sluittijd in ms) met index; de server voegt die zelf toe
+
+CREATE TABLE IF NOT EXISTS herroepingen (id INTEGER PRIMARY KEY AUTOINCREMENT, tijd INTEGER NOT NULL, naam TEXT NOT NULL, email TEXT NOT NULL, soort TEXT NOT NULL, aankoop TEXT NOT NULL);
